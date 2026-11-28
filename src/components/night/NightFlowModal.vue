@@ -4,14 +4,24 @@ import SalBadge from '@/components/sal-ui/SalBadge.vue'
 import SalButton from '@/components/sal-ui/SalButton.vue'
 import SalCard from '@/components/sal-ui/SalCard.vue'
 import SalModal from '@/components/sal-ui/SalModal.vue'
+import { SALEM_CHARACTERS } from '@/data/characters'
 import { playAmbient, playCue, stopNarration, type AudioCueId } from '@/services/audioService'
 import { useGameStore } from '@/stores/gameStore'
-import type { GamePhase } from '@/types/game'
+import type { CharacterId, GamePhase } from '@/types/game'
 
 const gameStore = useGameStore()
 
 const isNarrating = ref(false)
 const activeCue = ref<AudioCueId | null>(null)
+const selectionError = ref<string | null>(null)
+
+const characterNameById = new Map<CharacterId, string>(
+  SALEM_CHARACTERS.map((character) => [character.id, character.name])
+)
+
+function getCharacterName(characterId: CharacterId): string {
+  return characterNameById.get(characterId) ?? characterId
+}
 
 const isNightOpen = computed(
   () =>
@@ -56,13 +66,28 @@ function stopAudio(): void {
   isNarrating.value = false
 }
 
+function handleSelectTarget(playerId: string): void {
+  const result = gameStore.selectNightTarget(playerId)
+  if (!result.ok) {
+    selectionError.value = result.error ?? null
+    return
+  }
+  selectionError.value = null
+}
+
 function handleAdvance(): void {
-  gameStore.advanceNightStep()
+  const result = gameStore.advanceNightStep()
+  if (!result.ok) {
+    selectionError.value = result.error ?? 'Selecciona a la víctima de las brujas antes de continuar.'
+    return
+  }
+  selectionError.value = null
 }
 
 watch(
   () => gameStore.phase,
   (phase, previousPhase) => {
+    selectionError.value = null
     const cue = getNightCue(phase)
     if (cue) {
       if (phase === 'night-witches' && previousPhase !== 'night-witches') {
@@ -99,7 +124,7 @@ onScopeDispose(() => {
           <SalBadge
             :tone="isNarrating ? 'accent' : 'neutral'"
             size="sm">
-            {{ isNarrating ? 'Pregonero hablando…' : 'Audio en pausa' }}
+            {{ isNarrating ? 'Game Master hablando…' : 'Audio en pausa' }}
           </SalBadge>
         </div>
 
@@ -117,7 +142,7 @@ onScopeDispose(() => {
         <p
           v-if="gameStore.phase === 'night-witches'"
           class="night-flow__intro">
-          Llegó la noche. Todos cierren los ojos. Brujas, despierten en silencio y elijan a su víctima sobre la mesa.
+          Llegó la noche. Todos cierren los ojos. Brujas, despierten en silencio y seleccionen a su víctima.
         </p>
 
         <p
@@ -129,9 +154,42 @@ onScopeDispose(() => {
         <p
           v-else
           class="night-flow__intro">
-          El Alguacil cierra los ojos. Pueblo de Salem, despierten todos. Antes de revelar la carta de Muerte, quienes quieran confesar pueden voltear 1 carta de Juicio para salvarse esta noche.
+          El Alguacil cierra los ojos. Pueblo de Salem, despierten todos. Antes de revelar a la víctima, quienes quieran confesar pueden voltear 1 carta de Juicio para salvarse esta noche.
         </p>
       </SalCard>
+
+      <div
+        v-if="gameStore.phase === 'night-witches'"
+        class="night-flow__target-section">
+        <p class="night-flow__target-label">
+          Elijan a la víctima de esta noche:
+        </p>
+
+        <div class="night-flow__targets">
+          <button
+            v-for="player in gameStore.players"
+            :key="player.id"
+            type="button"
+            :data-testid="`night-target-option-${player.id}`"
+            :aria-pressed="gameStore.nightTargetId === player.id"
+            :class="[
+              'night-flow__target-option',
+              { 'is-selected': gameStore.nightTargetId === player.id }
+            ]"
+            @click="handleSelectTarget(player.id)">
+            <span class="night-flow__target-name">{{ player.name }}</span>
+
+            <span class="night-flow__target-character">{{ getCharacterName(player.characterId) }}</span>
+          </button>
+        </div>
+
+        <p
+          v-if="selectionError"
+          role="alert"
+          class="night-flow__error">
+          {{ selectionError }}
+        </p>
+      </div>
     </div>
 
     <template #footer>
@@ -218,6 +276,80 @@ onScopeDispose(() => {
   font-size: var(--sal-font-size-sm);
   color: var(--sal-text-secondary);
   line-height: 1.45;
+}
+
+.night-flow__target-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sal-space-2);
+}
+
+.night-flow__target-label {
+  margin: 0;
+  font-family: var(--sal-font-mono);
+  font-size: var(--sal-font-size-xs);
+  font-weight: var(--sal-font-weight-semibold);
+  letter-spacing: var(--sal-tracking-hud);
+  text-transform: uppercase;
+  color: var(--sal-text-secondary);
+}
+
+.night-flow__targets {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: var(--sal-space-2);
+}
+
+.night-flow__target-option {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--sal-space-1);
+  padding: var(--sal-space-2) var(--sal-space-3);
+  border: var(--sal-border-width-step) solid var(--sal-border-hud);
+  border-radius: var(--sal-radius-pixel);
+  background-color: var(--sal-surface-elevated);
+  box-shadow: var(--sal-shadow-bevel), var(--sal-shadow-pixel-sm);
+  color: var(--sal-text-primary);
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background-color var(--sal-transition-instant),
+    border-color var(--sal-transition-instant);
+}
+
+.night-flow__target-option:hover {
+  background-color: var(--sal-surface-hover);
+  border-color: var(--sal-accent-primary);
+}
+
+.night-flow__target-option:focus-visible {
+  outline: var(--sal-focus-ring);
+  outline-offset: var(--sal-focus-offset);
+}
+
+.night-flow__target-option.is-selected {
+  background-color: var(--sal-accent-soft);
+  border-color: var(--sal-accent-primary);
+}
+
+.night-flow__target-name {
+  font-family: var(--sal-font-mono);
+  font-size: var(--sal-font-size-sm);
+  font-weight: var(--sal-font-weight-bold);
+  color: var(--sal-text-primary);
+}
+
+.night-flow__target-character {
+  font-size: var(--sal-font-size-xs);
+  color: var(--sal-text-secondary);
+}
+
+.night-flow__error {
+  margin: 0;
+  font-family: var(--sal-font-mono);
+  font-size: var(--sal-font-size-xs);
+  color: var(--sal-danger-text);
 }
 
 @keyframes sal-audio-pulse {

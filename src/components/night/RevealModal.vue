@@ -4,17 +4,31 @@ import SalBadge from '@/components/sal-ui/SalBadge.vue'
 import SalButton from '@/components/sal-ui/SalButton.vue'
 import SalCard from '@/components/sal-ui/SalCard.vue'
 import SalModal from '@/components/sal-ui/SalModal.vue'
+import VillagerSprite from '@/components/village/VillagerSprite.vue'
+import { SALEM_CHARACTERS } from '@/data/characters'
 import { playAmbient, playCue, stopNarration, type AudioCueId } from '@/services/audioService'
 import { useGameStore } from '@/stores/gameStore'
+import type { CharacterId } from '@/types/game'
 
 const gameStore = useGameStore()
 
 const isNarrating = ref(false)
 const activeCue = ref<AudioCueId | null>(null)
 
+const characterNameById = new Map<CharacterId, string>(
+  SALEM_CHARACTERS.map((character) => [character.id, character.name])
+)
+
 const isRevealOpen = computed(() => gameStore.phase === 'reveal')
 
 const modalTitle = computed(() => `Amanecer · Noche ${String(gameStore.nightNumber)}`)
+
+const targetPlayer = computed(() => gameStore.nightTargetPlayer)
+
+const targetCharacterName = computed(() => {
+  if (!targetPlayer.value) return ''
+  return characterNameById.get(targetPlayer.value.characterId) ?? targetPlayer.value.characterId
+})
 
 async function playRevealCue(cueId: AudioCueId): Promise<void> {
   activeCue.value = cueId
@@ -81,7 +95,7 @@ onScopeDispose(() => {
           <SalBadge
             :tone="isNarrating ? 'accent' : 'neutral'"
             size="sm">
-            {{ isNarrating ? 'Pregonero hablando…' : 'Audio en pausa' }}
+            {{ isNarrating ? 'Game Master hablando…' : 'Audio en pausa' }}
           </SalBadge>
         </div>
 
@@ -103,9 +117,35 @@ onScopeDispose(() => {
             Resolución de la noche
           </SalBadge>
 
-          <p class="reveal-modal__headline">
-            Revelen la carta de Muerte en la mesa
-          </p>
+          <div
+            v-if="targetPlayer"
+            data-testid="reveal-target-card"
+            class="reveal-modal__killed">
+            <div class="reveal-modal__portrait">
+              <VillagerSprite
+                :character-id="targetPlayer.characterId"
+                size="md" />
+            </div>
+
+            <div class="reveal-modal__target-info">
+              <p class="reveal-modal__headline">
+                {{ targetPlayer.name }}
+              </p>
+
+              <p class="reveal-modal__character">
+                {{ targetCharacterName }}
+              </p>
+            </div>
+          </div>
+
+          <div
+            v-else
+            data-testid="reveal-target-card"
+            class="reveal-modal__killed">
+            <p class="reveal-modal__headline">
+              No se seleccionó víctima esta noche
+            </p>
+          </div>
 
           <ul class="reveal-modal__rules">
             <li>
@@ -201,12 +241,25 @@ onScopeDispose(() => {
   min-width: 0;
 }
 
+.reveal-modal__target-info {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sal-space-1);
+  min-width: 0;
+}
+
 .reveal-modal__headline {
   margin: 0;
   font-family: var(--sal-font-display);
   font-size: var(--sal-font-size-md);
   font-weight: var(--sal-font-weight-bold);
   color: var(--sal-text-primary);
+}
+
+.reveal-modal__character {
+  margin: 0;
+  font-size: var(--sal-font-size-sm);
+  color: var(--sal-text-secondary);
 }
 
 .reveal-modal__rules {

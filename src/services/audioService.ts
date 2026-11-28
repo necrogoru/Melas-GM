@@ -40,7 +40,7 @@ export const AUDIO_CUES: Record<AudioCueId, AudioCueDefinition> = {
   'night-witches': {
     src: '/audio/night-witches.mp3',
     fallbackText:
-      'Llegó la noche a Salem. Todos cierren los ojos. Brujas, despierten en silencio y elijan a su víctima.'
+      'Llegó la noche a Salem. Todos cierren los ojos. Brujas, despierten en silencio y seleccionen a su víctima en la aplicación.'
   },
   'night-constable': {
     src: '/audio/night-constable.mp3',
@@ -55,7 +55,7 @@ export const AUDIO_CUES: Record<AudioCueId, AudioCueDefinition> = {
   'reveal-night': {
     src: '/audio/reveal-night.mp3',
     fallbackText:
-      'Es momento de revelar lo ocurrido esta noche. Comprueben si la víctima fue salvada por el martillo, una confesión o el asilo; si muere, pronuncia sus tres últimas palabras.'
+      'Es momento de revelar a la víctima elegida esta noche. Comprueben si fue salvada por el martillo, una confesión o el asilo; si muere, pronuncia sus tres últimas palabras.'
   }
 }
 

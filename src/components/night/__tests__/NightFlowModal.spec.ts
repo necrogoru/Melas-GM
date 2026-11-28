@@ -38,6 +38,7 @@ describe('NightFlowModal and RevealModal', () => {
     localStorage.clear()
     setActivePinia(createPinia())
     vi.clearAllMocks()
+    audioMocks.playCue.mockResolvedValue(undefined)
   })
 
   it('does not render dialogs or play cues during day phase', () => {
@@ -50,7 +51,7 @@ describe('NightFlowModal and RevealModal', () => {
     expect(audioMocks.playCue).not.toHaveBeenCalled()
   })
 
-  it('steps manually through witches, constable, confession, reveal, and back to day without player selections', async () => {
+  it('requires selecting a witch target before advancing and steps through night to day', async () => {
     const store = setupDayGame()
     const nightWrapper = mount(NightFlowModal)
     const revealWrapper = mount(RevealModal)
@@ -61,7 +62,33 @@ describe('NightFlowModal and RevealModal', () => {
     expect(nightWrapper.find('[role="dialog"]').exists()).toBe(true)
     expect(audioMocks.playAmbient).toHaveBeenCalledWith('night')
     expect(audioMocks.playCue).toHaveBeenCalledWith('night-witches')
-    expect(nightWrapper.find('[data-testid^="night-target-option-"]').exists()).toBe(false)
+    expect(nightWrapper.text()).not.toContain('Pregonero')
+
+    const targetButtons = nightWrapper.findAll('[data-testid^="night-target-option-"]')
+    expect(targetButtons).toHaveLength(store.players.length)
+    for (const button of targetButtons) {
+      expect(button.attributes('aria-pressed')).toBe('false')
+    }
+
+    await nightWrapper.get('[data-testid="night-witches-next"]').trigger('click')
+    await nextTick()
+
+    expect(store.phase).toBe('night-witches')
+    expect(nightWrapper.find('[role="alert"]').exists()).toBe(true)
+    expect(nightWrapper.get('[role="alert"]').text()).toContain('víctima')
+
+    const chosenTarget = store.players[1]
+    if (!chosenTarget) throw new Error('Missing second player')
+    await nightWrapper.get(`[data-testid="night-target-option-${chosenTarget.id}"]`).trigger('click')
+    await nextTick()
+
+    expect(store.nightTargetId).toBe(chosenTarget.id)
+    expect(nightWrapper.find('[role="alert"]').exists()).toBe(false)
+    expect(
+      nightWrapper
+        .get(`[data-testid="night-target-option-${chosenTarget.id}"]`)
+        .attributes('aria-pressed')
+    ).toBe('true')
 
     await nightWrapper.get('[data-testid="night-witches-next"]').trigger('click')
     await nextTick()
@@ -84,6 +111,15 @@ describe('NightFlowModal and RevealModal', () => {
     expect(nightWrapper.find('[role="dialog"]').exists()).toBe(false)
     expect(revealWrapper.find('[role="dialog"]').exists()).toBe(true)
     expect(audioMocks.playCue).toHaveBeenCalledWith('reveal-night')
+    expect(revealWrapper.text()).not.toContain('Pregonero')
+
+    const chosenCharacter = SALEM_CHARACTERS[1]
+    if (!chosenCharacter) throw new Error('Missing second character')
+    const targetCard = revealWrapper.get('[data-testid="reveal-target-card"]')
+    expect(targetCard.text()).toContain(chosenTarget.name)
+    expect(targetCard.text()).toContain(chosenCharacter.name)
+    expect(targetCard.find(`[data-character-id="${chosenTarget.characterId}"]`).exists()).toBe(true)
+
     expect(revealWrapper.text()).toContain('martillo')
     expect(revealWrapper.text()).toContain('tres últimas palabras')
     expect(revealWrapper.text()).toContain('Barajen el descarte')
@@ -92,8 +128,52 @@ describe('NightFlowModal and RevealModal', () => {
     await nextTick()
 
     expect(store.phase).toBe('day')
+    expect(store.nightTargetId).toBeNull()
     expect(revealWrapper.find('[role="dialog"]').exists()).toBe(false)
     expect(audioMocks.playAmbient).toHaveBeenCalledWith('day')
+  })
+
+  it('shows a safe fallback in RevealModal when nightTargetPlayer is null', async () => {
+    const store = setupDayGame()
+    store.phase = 'reveal'
+    const revealWrapper = mount(RevealModal)
+    await nextTick()
+
+    const targetCard = revealWrapper.get('[data-testid="reveal-target-card"]')
+    expect(targetCard.text()).toContain('No se seleccionó víctima esta noche')
+    expect(targetCard.find('[data-character-id]').exists()).toBe(false)
+  })
+
+  it('shows Game Master hablando while narrating', async () => {
+    let resolveCue!: () => void
+    audioMocks.playCue.mockImplementation(
+      () =>
+        new Promise<void>((resolve) => {
+          resolveCue = resolve
+        })
+    )
+
+    const store = setupDayGame()
+    const nightWrapper = mount(NightFlowModal)
+    const revealWrapper = mount(RevealModal)
+
+    expect(store.startNight().ok).toBe(true)
+    await nextTick()
+
+    expect(nightWrapper.text()).toContain('Game Master hablando…')
+    expect(nightWrapper.text()).not.toContain('Pregonero')
+
+    resolveCue()
+    await nextTick()
+
+    store.phase = 'reveal'
+    await nextTick()
+
+    expect(revealWrapper.text()).toContain('Game Master hablando…')
+    expect(revealWrapper.text()).not.toContain('Pregonero')
+
+    resolveCue()
+    await nextTick()
   })
 
   it('replays the active audio cue in NightFlowModal and RevealModal', async () => {
@@ -111,6 +191,10 @@ describe('NightFlowModal and RevealModal', () => {
     await nightReplay.trigger('click')
     expect(audioMocks.playCue).toHaveBeenCalledTimes(2)
     expect(audioMocks.playCue).toHaveBeenLastCalledWith('night-witches')
+
+    const chosenTarget = store.players[0]
+    if (!chosenTarget) throw new Error('Missing first player')
+    await nightWrapper.get(`[data-testid="night-target-option-${chosenTarget.id}"]`).trigger('click')
 
     await nightWrapper.get('[data-testid="night-witches-next"]').trigger('click')
     await nightWrapper.get('[data-testid="night-constable-next"]').trigger('click')

@@ -50,6 +50,8 @@ describe('useGameStore', () => {
       expect(store.phase).toBe('lobby')
       expect(store.players).toEqual([])
       expect(store.nightNumber).toBe(0)
+      expect(store.nightTargetId).toBeNull()
+      expect(store.nightTargetPlayer).toBeNull()
       expect(store.canStartGame).toBe(false)
     })
 
@@ -128,23 +130,55 @@ describe('useGameStore', () => {
       expect(store.startNight().ok).toBe(true)
       expect(store.nightNumber).toBe(1)
       expect(store.phase).toBe('night-witches')
+      expect(store.nightTargetId).toBeNull()
+
+      const blocked = store.advanceNightStep()
+      expect(blocked.ok).toBe(false)
+      expect(blocked.error).toBe('Selecciona a la víctima de las brujas antes de continuar.')
+      expect(store.phase).toBe('night-witches')
+
+      const target = store.players[1]
+      if (!target) throw new Error('Expected second player')
+      expect(store.selectNightTarget(target.id).ok).toBe(true)
+      expect(store.nightTargetId).toBe(target.id)
+      expect(store.nightTargetPlayer).toEqual(target)
 
       expect(store.advanceNightStep().ok).toBe(true)
       expect(store.phase).toBe('night-constable')
+      expect(store.nightTargetId).toBe(target.id)
 
       expect(store.advanceNightStep().ok).toBe(true)
       expect(store.phase).toBe('night-confession')
 
       expect(store.advanceNightStep().ok).toBe(true)
       expect(store.phase).toBe('reveal')
+      expect(store.nightTargetPlayer).toEqual(target)
 
       expect(store.advanceNightStep().ok).toBe(false)
       expect(store.proceedToDay().ok).toBe(true)
       expect(store.phase).toBe('day')
+      expect(store.nightTargetId).toBeNull()
+      expect(store.nightTargetPlayer).toBeNull()
 
       expect(store.startNight().ok).toBe(true)
       expect(store.nightNumber).toBe(2)
       expect(store.phase).toBe('night-witches')
+      expect(store.nightTargetId).toBeNull()
+    })
+
+    it('rejects selectNightTarget outside night-witches or for unknown players', () => {
+      const store = setupDawnGame()
+      const target = store.players[0]
+      if (!target) throw new Error('Expected first player')
+
+      expect(store.selectNightTarget(target.id).ok).toBe(false)
+
+      expect(store.completeDawn().ok).toBe(true)
+      expect(store.selectNightTarget(target.id).ok).toBe(false)
+
+      expect(store.startNight().ok).toBe(true)
+      expect(store.selectNightTarget('non-existent-id').ok).toBe(false)
+      expect(store.nightTargetId).toBeNull()
     })
   })
 
@@ -181,6 +215,9 @@ describe('useGameStore', () => {
       const store = setupDawnGame()
       store.completeDawn()
       store.startNight()
+      const target = store.players[0]
+      if (!target) throw new Error('Expected first player')
+      expect(store.selectNightTarget(target.id).ok).toBe(true)
       store.advanceNightStep()
       store.advanceNightStep()
 
@@ -193,9 +230,12 @@ describe('useGameStore', () => {
       expect(restored.phase).toBe('night-confession')
       expect(restored.nightNumber).toBe(1)
       expect(restored.players).toHaveLength(4)
+      expect(restored.nightTargetId).toBe(target.id)
+      expect(restored.nightTargetPlayer).toEqual(target)
 
       expect(restored.advanceNightStep().ok).toBe(true)
       expect(restored.phase).toBe('reveal')
+      expect(restored.nightTargetPlayer).toEqual(target)
     })
 
     it('falls back safely when localStorage contains corrupt JSON, invalid shape, or legacy phases', () => {
@@ -225,16 +265,24 @@ describe('useGameStore', () => {
 
     it('clears persisted state on resetGame', () => {
       const store = setupDawnGame()
+      store.completeDawn()
+      store.startNight()
+      const target = store.players[0]
+      if (!target) throw new Error('Expected first player')
+      expect(store.selectNightTarget(target.id).ok).toBe(true)
       expect(localStorage.getItem(STORAGE_KEY)).not.toBeNull()
 
       store.resetGame()
       expect(localStorage.getItem(STORAGE_KEY)).toBeNull()
+      expect(store.nightTargetId).toBeNull()
+      expect(store.nightTargetPlayer).toBeNull()
 
       setActivePinia(createPinia())
       const fresh = useGameStore()
       expect(fresh.phase).toBe('lobby')
       expect(fresh.players).toEqual([])
       expect(fresh.nightNumber).toBe(0)
+      expect(fresh.nightTargetId).toBeNull()
     })
   })
 })

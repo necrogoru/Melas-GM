@@ -11,6 +11,7 @@ interface PersistedGameState {
   phase: GamePhase
   players: Player[]
   nightNumber: number
+  nightTargetId: string | null
 }
 
 const VALID_PHASES: readonly GamePhase[] = [
@@ -62,11 +63,19 @@ function parsePersistedState(raw: string): PersistedGameState | null {
     ) {
       return null
     }
+    if (
+      parsed.nightTargetId !== undefined &&
+      parsed.nightTargetId !== null &&
+      typeof parsed.nightTargetId !== 'string'
+    ) {
+      return null
+    }
 
     return {
       phase: parsed.phase as GamePhase,
       players: parsed.players,
-      nightNumber: parsed.nightNumber
+      nightNumber: parsed.nightNumber,
+      nightTargetId: typeof parsed.nightTargetId === 'string' ? parsed.nightTargetId : null
     }
   } catch {
     return null
@@ -107,17 +116,19 @@ export const useGameStore = defineStore('gameStore', () => {
   const phase = ref<GamePhase>(initial?.phase ?? 'lobby')
   const players = ref<Player[]>(initial?.players ?? [])
   const nightNumber = ref(initial?.nightNumber ?? 0)
+  const nightTargetId = ref<string | null>(initial?.nightTargetId ?? null)
 
   let skipPersist = false
 
   watch(
-    [phase, players, nightNumber],
+    [phase, players, nightNumber, nightTargetId],
     () => {
       if (skipPersist) return
       savePersistedState({
         phase: phase.value,
         players: players.value,
-        nightNumber: nightNumber.value
+        nightNumber: nightNumber.value,
+        nightTargetId: nightTargetId.value
       })
     },
     { deep: true, flush: 'sync' }
@@ -134,6 +145,11 @@ export const useGameStore = defineStore('gameStore', () => {
       players.value.length >= MIN_PLAYERS &&
       players.value.length <= MAX_PLAYERS
   )
+
+  const nightTargetPlayer = computed<Player | null>(() => {
+    if (!nightTargetId.value) return null
+    return players.value.find((player) => player.id === nightTargetId.value) ?? null
+  })
 
   function addPlayer(name: string, characterId: CharacterId): ActionResult {
     if (phase.value !== 'lobby') {
@@ -182,6 +198,7 @@ export const useGameStore = defineStore('gameStore', () => {
     }
 
     nightNumber.value = 0
+    nightTargetId.value = null
     phase.value = 'gathering'
 
     return { ok: true }
@@ -213,8 +230,23 @@ export const useGameStore = defineStore('gameStore', () => {
     }
 
     nightNumber.value += 1
+    nightTargetId.value = null
     phase.value = 'night-witches'
 
+    return { ok: true }
+  }
+
+  function selectNightTarget(playerId: string): ActionResult {
+    if (phase.value !== 'night-witches') {
+      return { ok: false, error: 'Solo puedes elegir a la víctima durante el turno de las brujas.' }
+    }
+
+    const target = players.value.find((player) => player.id === playerId)
+    if (!target) {
+      return { ok: false, error: 'Jugador no encontrado.' }
+    }
+
+    nightTargetId.value = target.id
     return { ok: true }
   }
 
@@ -222,6 +254,10 @@ export const useGameStore = defineStore('gameStore', () => {
     const nextPhase = NEXT_NIGHT_PHASE[phase.value]
     if (!nextPhase) {
       return { ok: false, error: 'No hay un paso nocturno activo para avanzar.' }
+    }
+
+    if (phase.value === 'night-witches' && !nightTargetPlayer.value) {
+      return { ok: false, error: 'Selecciona a la víctima de las brujas antes de continuar.' }
     }
 
     phase.value = nextPhase
@@ -234,6 +270,7 @@ export const useGameStore = defineStore('gameStore', () => {
       return { ok: false, error: 'No hay una revelación activa.' }
     }
 
+    nightTargetId.value = null
     phase.value = 'day'
     return { ok: true }
   }
@@ -244,6 +281,7 @@ export const useGameStore = defineStore('gameStore', () => {
       phase.value = 'lobby'
       players.value = []
       nightNumber.value = 0
+      nightTargetId.value = null
       clearPersistedState()
     } finally {
       skipPersist = false
@@ -254,6 +292,8 @@ export const useGameStore = defineStore('gameStore', () => {
     phase,
     players,
     nightNumber,
+    nightTargetId,
+    nightTargetPlayer,
     availableCharacters,
     canStartGame,
     addPlayer,
@@ -262,6 +302,7 @@ export const useGameStore = defineStore('gameStore', () => {
     startDawn,
     completeDawn,
     startNight,
+    selectNightTarget,
     advanceNightStep,
     proceedToDay,
     resetGame

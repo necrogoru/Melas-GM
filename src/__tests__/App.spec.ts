@@ -156,6 +156,16 @@ describe('App', () => {
     expect(audioMocks.playAmbient).toHaveBeenCalledWith('night')
     expect(wrapper.get('[role="dialog"]').text()).toContain('Noche 1 · Brujas')
 
+    const witchTarget = store.players[2]
+    const witchTargetCharacter = SALEM_CHARACTERS[2]
+    if (!witchTarget || !witchTargetCharacter) {
+      throw new Error('Missing third player or character')
+    }
+
+    await wrapper.get(`[data-testid="night-target-option-${witchTarget.id}"]`).trigger('click')
+    await nextTick()
+    expect(store.nightTargetId).toBe(witchTarget.id)
+
     audioMocks.playAmbient.mockClear()
     audioMocks.playSfx.mockClear()
     await wrapper.get('[data-testid="night-witches-next"]').trigger('click')
@@ -181,11 +191,19 @@ describe('App', () => {
     expect(audioMocks.playAmbient).toHaveBeenCalledWith('night')
     expect(wrapper.get('[role="dialog"]').text()).toContain('Amanecer · Noche 1')
 
+    const revealTargetCard = wrapper.get('[data-testid="reveal-target-card"]')
+    expect(revealTargetCard.text()).toContain(witchTarget.name)
+    expect(revealTargetCard.text()).toContain(witchTargetCharacter.name)
+    expect(
+      revealTargetCard.find(`[data-character-id="${witchTarget.characterId}"]`).exists()
+    ).toBe(true)
+
     audioMocks.playAmbient.mockClear()
     audioMocks.playSfx.mockClear()
     await wrapper.get('[data-testid="reveal-continue-button"]').trigger('click')
     await nextTick()
     expect(store.phase).toBe('day')
+    expect(store.nightTargetId).toBeNull()
     expect(audioMocks.playSfx).toHaveBeenCalledWith('day')
     expect(audioMocks.playAmbient).toHaveBeenCalledWith('day')
 

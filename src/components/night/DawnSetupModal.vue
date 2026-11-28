@@ -32,7 +32,7 @@ function handleCompleteDawn(): void {
           <SalBadge
             :tone="isNarrating ? 'accent' : 'neutral'"
             size="sm">
-            {{ isNarrating ? 'Pregonero hablando…' : 'Audio en pausa' }}
+            {{ isNarrating ? 'Game Master hablando…' : 'Audio en pausa' }}
           </SalBadge>
         </div>
 
