@@ -111,6 +111,16 @@ describe('MiniatureVillage', () => {
     expect(wrapper.html()).not.toMatch(/bruja|witch|alguacil|constable|gato negro|eliminado/i)
   })
 
+  it('places villagers and the village landmarks in the same street scene', () => {
+    const wrapper = mount(MiniatureVillage, {
+      props: { players: createAllPlayers().slice(0, 6), phase: 'night-witches' }
+    })
+
+    const street = wrapper.get('.miniature-village__street')
+    expect(street.find('[data-village-landmark="church-steeple"]').exists()).toBe(true)
+    expect(street.findAllComponents(VillagerSprite)).toHaveLength(6)
+  })
+
   it('renders eliminated villagers as dead ghosts while the rest stay alive', () => {
     const players = createAllPlayers()
     const eliminated = players[2]

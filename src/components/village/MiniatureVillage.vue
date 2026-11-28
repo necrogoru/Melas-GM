@@ -37,29 +37,6 @@ const STARS: ReadonlyArray<{ x: number; y: number; fill: string }> = [
   { x: 282, y: 22, fill: '#d8cfb8' }
 ]
 
-function isoDiamondPoints(cx: number, cy: number, halfW: number, halfH: number): string {
-  return [
-    `${String(cx)},${String(cy - halfH)}`,
-    `${String(cx + halfW)},${String(cy)}`,
-    `${String(cx)},${String(cy + halfH)}`,
-    `${String(cx - halfW)},${String(cy)}`
-  ].join(' ')
-}
-
-const PLAZA_TILES: readonly string[] = (() => {
-  const tiles: string[] = []
-  const tileW = 16
-  const tileH = 8
-  for (let row = 0; row < 4; row++) {
-    const yBase = 104 + row * tileH
-    const xOffset = row % 2 === 0 ? 0 : tileW / 2
-    for (let col = -1; col < 21; col++) {
-      tiles.push(isoDiamondPoints(col * tileW + xOffset, yBase, tileW / 2, tileH / 2))
-    }
-  }
-  return tiles
-})()
-
 const COMPACT_THRESHOLD = 6
 
 const props = defineProps<MiniatureVillageProps>()
@@ -83,341 +60,172 @@ function spriteDelay(index: number): string {
     ]"
     :data-sky="skyMood"
     aria-label="Aldea de Salem 1692">
-    <div
-      class="miniature-village__sky"
-      aria-hidden="true">
+    <div class="miniature-village__street">
       <svg
         class="miniature-village__backdrop"
-        viewBox="0 0 320 130"
-        preserveAspectRatio="xMidYMax slice"
-        shape-rendering="crispEdges">
-        <!-- Stepped pixel sky bands -->
+        viewBox="0 0 320 160"
+        preserveAspectRatio="none"
+        shape-rendering="crispEdges"
+        aria-hidden="true">
         <rect
-          x="0"
-          y="0"
           width="320"
-          height="24"
+          height="40"
           :fill="skyBands[0]" />
 
         <rect
-          x="0"
-          y="24"
+          y="40"
           width="320"
-          height="24"
+          height="40"
           :fill="skyBands[1]" />
 
         <rect
-          x="0"
-          y="48"
+          y="80"
           width="320"
-          height="28"
+          height="40"
           :fill="skyBands[2]" />
 
         <rect
-          x="0"
-          y="76"
+          y="120"
           width="320"
-          height="54"
+          height="40"
           :fill="skyBands[3]" />
 
-        <!-- Stars & pixel crescent moon (visible in twilight/night) -->
         <g class="miniature-village__celestial">
           <rect
-            v-for="(star, idx) in STARS"
-            :key="idx"
+            v-for="(star, index) in STARS"
+            :key="index"
             :x="star.x"
             :y="star.y"
             width="1"
             height="1"
             :fill="star.fill" />
 
-          <rect
-            x="262"
-            y="14"
-            width="7"
-            height="9"
+          <path
+            d="M262 14h7v2h-5v5h5v2h-7z"
             fill="#f2cf99" />
-
-          <rect
-            x="264"
-            y="15"
-            width="6"
-            height="7"
-            :fill="skyBands[0]" />
         </g>
 
-        <!-- Distant colonial hills -->
-        <polygon
-          points="0,96 42,80 94,90 144,78 202,88 260,77 320,89 320,104 0,104"
-          fill="#1b1c18" />
+        <path
+          d="M0 116h320v44H0z"
+          fill="#2b211b" />
 
-        <polygon
-          points="0,102 68,90 132,99 196,88 266,97 320,92 320,106 0,106"
-          fill="#24211b" />
+        <path
+          d="M0 140h320v20H0z"
+          fill="#33271f" />
 
-        <!-- Isometric cobblestone ground -->
-        <rect
-          x="0"
-          y="100"
-          width="320"
-          height="30"
-          fill="#211c16" />
-
-        <polygon
-          v-for="(points, idx) in PLAZA_TILES"
-          :key="idx"
-          :points="points"
-          fill="#29221b"
-          stroke="#191410"
-          stroke-width="0.6" />
-
-        <!-- Left isometric house -->
         <g
           data-village-landmark="house"
-          transform="translate(24 58)">
-          <!-- Chimney -->
-          <rect
-            x="24"
-            y="2"
-            width="5"
-            height="12"
-            fill="#46372a" />
+          transform="translate(16 63)">
+          <path
+            d="M3 32h48v43H3z"
+            fill="#504033"
+            stroke="#2d241e"
+            stroke-width="4" />
 
-          <!-- Isometric roof -->
-          <polygon
-            points="22,6 0,20 22,30"
-            fill="#32241a" />
+          <path
+            d="M0 31L27 8l27 23v5H0z"
+            fill="#30241e" />
 
-          <polygon
-            points="22,6 44,20 22,30"
-            fill="#483426" />
+          <path
+            d="M39 11h5v12h-5z"
+            fill="#443329" />
 
-          <!-- Isometric walls -->
-          <polygon
-            points="2,20 22,30 22,50 2,40"
-            fill="#5c4938" />
+          <path
+            d="M9 42h8v9H9zm30 0h8v9h-8z"
+            class="miniature-village__window" />
 
-          <polygon
-            points="22,30 42,20 42,40 22,50"
-            fill="#47372a" />
-
-          <!-- Door & lit windows -->
-          <rect
-            x="10"
-            y="32"
-            width="5"
-            height="10"
-            fill="#2b2017" />
-
-          <rect
-            class="miniature-village__window"
-            x="28"
-            y="30"
-            width="5"
-            height="5" />
-
-          <rect
-            class="miniature-village__window"
-            x="35"
-            y="27"
-            width="4"
-            height="5" />
+          <path
+            d="M23 51h9v24h-9z"
+            fill="#241b17" />
         </g>
 
-        <!-- Center isometric church steeple -->
         <g
           data-village-landmark="church-steeple"
-          transform="translate(124 22)">
-          <!-- Steeple cross -->
-          <rect
-            x="35"
-            y="0"
-            width="2"
-            height="10"
+          transform="translate(127 34)">
+          <path
+            d="M31 2h3v13h-3zM27 6h11v3H27z"
             fill="#cbb999" />
 
-          <rect
-            x="32"
-            y="3"
-            width="8"
-            height="2"
-            fill="#cbb999" />
+          <path
+            d="M20 32h25v25H20z"
+            fill="#a99a83"
+            stroke="#392d26"
+            stroke-width="3" />
 
-          <!-- Steeple pyramid -->
-          <polygon
-            points="36,8 27,26 36,30"
-            fill="#2d2620" />
+          <path
+            d="M18 32L32 12l15 20z"
+            fill="#30241e" />
 
-          <polygon
-            points="36,8 45,26 36,30"
-            fill="#3f362e" />
+          <path
+            d="M5 64h55v46H5z"
+            fill="#9a8b76"
+            stroke="#3b3028"
+            stroke-width="4" />
 
-          <!-- Belfry -->
-          <polygon
-            points="27,26 36,30 36,44 27,40"
-            fill="#dcd1be" />
+          <path
+            d="M1 62l31-25 32 25v5H1z"
+            fill="#392a22" />
 
-          <polygon
-            points="36,30 45,26 45,40 36,44"
-            fill="#bfb19b" />
+          <path
+            d="M12 74h8v11h-8zm33 0h8v11h-8z"
+            class="miniature-village__window" />
 
-          <rect
-            class="miniature-village__window"
-            x="30"
-            y="31"
-            width="4"
-            height="6" />
+          <path
+            d="M27 85h11v25H27z"
+            fill="#30231c" />
 
-          <!-- Hall isometric roof -->
-          <polygon
-            points="36,36 8,52 36,64"
-            fill="#35271d" />
-
-          <polygon
-            points="36,36 64,52 36,64"
-            fill="#4b382a" />
-
-          <!-- Hall isometric walls -->
-          <polygon
-            points="10,52 36,64 36,88 10,76"
-            fill="#cfc2ad" />
-
-          <polygon
-            points="36,64 62,52 62,76 36,88"
-            fill="#b3a48d" />
-
-          <!-- Main door & windows -->
-          <rect
-            x="20"
-            y="66"
-            width="7"
-            height="14"
-            fill="#3a2a1e" />
-
-          <rect
-            class="miniature-village__window"
-            x="43"
-            y="64"
-            width="5"
-            height="8" />
-
-          <rect
-            class="miniature-village__window"
-            x="52"
-            y="60"
-            width="5"
-            height="8" />
+          <path
+            d="M29 39h7v9h-7z"
+            class="miniature-village__window" />
         </g>
 
-        <!-- Right isometric house -->
         <g
           data-village-landmark="house"
-          transform="translate(244 60)">
-          <!-- Chimney -->
-          <rect
-            x="14"
-            y="0"
-            width="5"
-            height="12"
-            fill="#46372a" />
+          transform="translate(250 63)">
+          <path
+            d="M3 32h48v43H3z"
+            fill="#49382e"
+            stroke="#2d241e"
+            stroke-width="4" />
 
-          <!-- Isometric roof -->
-          <polygon
-            points="24,6 2,20 24,30"
-            fill="#32241a" />
+          <path
+            d="M0 31L27 8l27 23v5H0z"
+            fill="#30241e" />
 
-          <polygon
-            points="24,6 46,20 24,30"
-            fill="#483426" />
+          <path
+            d="M9 42h8v9H9zm30 0h8v9h-8z"
+            class="miniature-village__window" />
 
-          <!-- Isometric walls -->
-          <polygon
-            points="4,20 24,30 24,50 4,40"
-            fill="#524032" />
-
-          <polygon
-            points="24,30 44,20 44,40 24,50"
-            fill="#3e3024" />
-
-          <!-- Door & lit windows -->
-          <rect
-            x="30"
-            y="32"
-            width="5"
-            height="10"
-            fill="#2b2017" />
-
-          <rect
-            class="miniature-village__window"
-            x="9"
-            y="27"
-            width="4"
-            height="5" />
-
-          <rect
-            class="miniature-village__window"
-            x="16"
-            y="30"
-            width="5"
-            height="5" />
-        </g>
-
-        <!-- Town lanterns -->
-        <g
-          data-village-landmark="lantern"
-          transform="translate(94 82)">
-          <rect
-            class="miniature-village__lantern-glow"
-            x="-4"
-            y="-4"
-            width="14"
-            height="14"
-            fill="#f7c868" />
-
-          <rect
-            x="2"
-            y="6"
-            width="2"
-            height="18"
-            fill="#26211c" />
-
-          <rect
-            x="0"
-            y="1"
-            width="6"
-            height="6"
-            fill="#f2cf99" />
+          <path
+            d="M23 51h9v24h-9z"
+            fill="#241b17" />
         </g>
 
         <g
           data-village-landmark="lantern"
-          transform="translate(214 82)">
-          <rect
-            class="miniature-village__lantern-glow"
-            x="-4"
-            y="-4"
-            width="14"
-            height="14"
-            fill="#f7c868" />
-
-          <rect
-            x="2"
-            y="6"
-            width="2"
-            height="18"
+          transform="translate(92 117)">
+          <path
+            d="M3 4h2v20H3z"
             fill="#26211c" />
 
-          <rect
-            x="0"
-            y="1"
-            width="6"
-            height="6"
-            fill="#f2cf99" />
+          <path
+            d="M0 0h8v8H0z"
+            class="miniature-village__window" />
+        </g>
+
+        <g
+          data-village-landmark="lantern"
+          transform="translate(220 117)">
+          <path
+            d="M3 4h2v20H3z"
+            fill="#26211c" />
+
+          <path
+            d="M0 0h8v8H0z"
+            class="miniature-village__window" />
         </g>
       </svg>
-    </div>
 
-    <div class="miniature-village__square">
       <ul
         v-if="players.length > 0"
         class="miniature-village__villagers">
@@ -445,26 +253,30 @@ function spriteDelay(index: number): string {
 
 <style scoped>
 .miniature-village {
-  position: relative;
   border-radius: var(--sal-radius-pixel);
   border: var(--sal-border-width-step) solid var(--sal-border-hud);
   overflow: hidden;
   background-color: var(--sal-surface-panel);
   box-shadow: var(--sal-shadow-bevel), var(--sal-shadow-pixel-md);
-  transition: background-color 500ms ease, border-color 500ms ease;
 }
 
-.miniature-village__sky {
+.miniature-village__street {
   position: relative;
-  width: 100%;
-  min-height: 140px;
+  min-height: 280px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding: 160px var(--sal-space-4) var(--sal-space-4);
+  overflow: hidden;
+  background-color: #33271f;
 }
 
 .miniature-village__backdrop {
-  display: block;
+  position: absolute;
+  top: 0;
+  left: 0;
   width: 100%;
-  height: auto;
-  max-height: 220px;
+  height: 280px;
 }
 
 .miniature-village__celestial {
@@ -486,25 +298,10 @@ function spriteDelay(index: number): string {
   fill: var(--sal-accent-primary-hover);
 }
 
-.miniature-village__lantern-glow {
-  opacity: 0.08;
-  transition: opacity 450ms ease;
-}
-
-.miniature-village.is-lit .miniature-village__lantern-glow {
-  opacity: 0.32;
-  animation: village-lantern-pulse 3.2s ease-in-out infinite;
-}
-
-.miniature-village__square {
-  position: relative;
-  padding: var(--sal-space-3) var(--sal-space-4) var(--sal-space-4);
-  background-color: var(--sal-surface-base);
-  border-top: var(--sal-border-width-step) solid var(--sal-border-hud);
-  box-shadow: var(--sal-shadow-pixel-inset);
-}
-
 .miniature-village__villagers {
+  position: relative;
+  z-index: 1;
+  width: 100%;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -521,26 +318,11 @@ function spriteDelay(index: number): string {
 }
 
 .miniature-village__empty {
+  position: relative;
   margin: 0;
   padding: var(--sal-space-4) 0;
   text-align: center;
   color: var(--sal-text-secondary);
   font-size: var(--sal-font-size-sm);
-}
-
-@keyframes village-lantern-pulse {
-  0%,
-  100% {
-    opacity: 0.24;
-  }
-  50% {
-    opacity: 0.42;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .miniature-village.is-lit .miniature-village__lantern-glow {
-    animation: none;
-  }
 }
 </style>
