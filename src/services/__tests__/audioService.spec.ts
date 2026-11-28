@@ -1,4 +1,4 @@
-import { existsSync } from 'node:fs'
+import { existsSync, statSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
@@ -308,6 +308,23 @@ describe('audioService', () => {
 
     for (const file of expectedFiles) {
       expect(existsSync(resolve(audioDir, file)), `${file} should exist in public/audio`).toBe(true)
+    }
+  })
+
+  it('has generated non-empty narration MP3 files for all active cues in public/audio', () => {
+    const audioDir = resolve(process.cwd(), 'public/audio')
+    const expectedCueFiles = [
+      'dawn-witches.mp3',
+      'night-witches.mp3',
+      'night-constable.mp3',
+      'night-confession.mp3',
+      'reveal-night.mp3'
+    ]
+
+    for (const file of expectedCueFiles) {
+      const filePath = resolve(audioDir, file)
+      expect(existsSync(filePath), `${file} should exist in public/audio`).toBe(true)
+      expect(statSync(filePath).size, `${file} should be non-empty`).toBeGreaterThan(0)
     }
   })
 })

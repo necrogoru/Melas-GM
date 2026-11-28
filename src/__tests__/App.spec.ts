@@ -99,11 +99,14 @@ describe('App', () => {
     await registerPlayer(wrapper, 'Diego', 3)
 
     wakeLockMocks.isWakeLockActive.mockReturnValue(true)
+    audioMocks.playAmbient.mockClear()
+    audioMocks.playSfx.mockClear()
     await wrapper.get('[data-testid="play-button"]').trigger('click')
     await nextTick()
 
     expect(store.phase).toBe('gathering')
     expect(audioMocks.playSfx).toHaveBeenCalledWith('start')
+    expect(audioMocks.playAmbient).toHaveBeenCalledWith('day')
     expect(wakeLockMocks.requestWakeLock).toHaveBeenCalled()
     expect(wrapper.get('[data-testid="wake-lock-indicator"]').text()).toContain('Pantalla activa')
     expect(wrapper.find('[data-testid="game-start-transition"]').exists()).toBe(true)
@@ -120,6 +123,8 @@ describe('App', () => {
     expect(gatheringCard.text()).toContain('Clara')
     expect(gatheringCard.text()).toContain('Diego')
 
+    audioMocks.playAmbient.mockClear()
+    audioMocks.playSfx.mockClear()
     await wrapper.get('[data-testid="start-dawn-button"]').trigger('click')
     await nextTick()
 
@@ -129,6 +134,8 @@ describe('App', () => {
     expect(wrapper.get('[role="dialog"]').text()).toContain('El Alba · Brujas')
 
     // Single-step Dawn completes into Day
+    audioMocks.playAmbient.mockClear()
+    audioMocks.playSfx.mockClear()
     await wrapper.get('[data-testid="dawn-complete-button"]').trigger('click')
     await nextTick()
 
@@ -140,6 +147,8 @@ describe('App', () => {
     expect(wrapper.find('[data-testid="open-constable-reassign"]').exists()).toBe(false)
 
     // Night cycle: Witches -> Constable -> Confession -> Reveal -> Day
+    audioMocks.playAmbient.mockClear()
+    audioMocks.playSfx.mockClear()
     await wrapper.get('[data-testid="start-night-button"]').trigger('click')
     await nextTick()
     expect(store.phase).toBe('night-witches')
@@ -147,22 +156,33 @@ describe('App', () => {
     expect(audioMocks.playAmbient).toHaveBeenCalledWith('night')
     expect(wrapper.get('[role="dialog"]').text()).toContain('Noche 1 · Brujas')
 
+    audioMocks.playAmbient.mockClear()
+    audioMocks.playSfx.mockClear()
     await wrapper.get('[data-testid="night-witches-next"]').trigger('click')
     await nextTick()
     expect(store.phase).toBe('night-constable')
+    expect(audioMocks.playAmbient).toHaveBeenCalledWith('night')
     expect(wrapper.get('[role="dialog"]').text()).toContain('Noche 1 · Alguacil')
 
+    audioMocks.playAmbient.mockClear()
+    audioMocks.playSfx.mockClear()
     await wrapper.get('[data-testid="night-constable-next"]').trigger('click')
     await nextTick()
     expect(store.phase).toBe('night-confession')
+    expect(audioMocks.playAmbient).toHaveBeenCalledWith('night')
     expect(wrapper.get('[role="dialog"]').text()).toContain('Noche 1 · Confesión')
 
+    audioMocks.playAmbient.mockClear()
+    audioMocks.playSfx.mockClear()
     await wrapper.get('[data-testid="night-reveal-button"]').trigger('click')
     await nextTick()
     expect(store.phase).toBe('reveal')
     expect(audioMocks.playSfx).toHaveBeenCalledWith('reveal')
+    expect(audioMocks.playAmbient).toHaveBeenCalledWith('night')
     expect(wrapper.get('[role="dialog"]').text()).toContain('Amanecer · Noche 1')
 
+    audioMocks.playAmbient.mockClear()
+    audioMocks.playSfx.mockClear()
     await wrapper.get('[data-testid="reveal-continue-button"]').trigger('click')
     await nextTick()
     expect(store.phase).toBe('day')
@@ -171,9 +191,11 @@ describe('App', () => {
 
     // Nueva partida returns to lobby and releases wake lock
     wakeLockMocks.isWakeLockActive.mockReturnValue(false)
+    audioMocks.playAmbient.mockClear()
     await wrapper.get('[data-testid="new-game-button"]').trigger('click')
     await nextTick()
     expect(store.phase).toBe('lobby')
+    expect(audioMocks.playAmbient).toHaveBeenCalledWith('day')
     expect(store.players).toHaveLength(0)
     expect(wakeLockMocks.releaseWakeLock).toHaveBeenCalled()
   })

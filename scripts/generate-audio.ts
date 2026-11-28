@@ -32,7 +32,15 @@ const NARRATION_CUES: NarrationCue[] = [
   },
   {
     filename: 'night-constable.mp3',
-    text: 'Las brujas vuelven a dormir. Alguacil, despierta y coloca el martillo sobre el aldeano que deseas proteger.'
+    text: 'Las brujas vuelven a dormir. Alguacil, si sigues en juego, despierta y coloca el martillo sobre otro jugador.'
+  },
+  {
+    filename: 'night-confession.mp3',
+    text: 'El Alguacil cierra los ojos. Pueblo de Salem, despierten todos. Antes de revelar la víctima, pueden confesar volteando una carta de Juicio para salvarse esta noche.'
+  },
+  {
+    filename: 'reveal-night.mp3',
+    text: 'Es momento de revelar lo ocurrido esta noche. Comprueben si la víctima fue salvada por el martillo, una confesión o el asilo; si muere, pronuncia sus tres últimas palabras.'
   },
   {
     filename: 'night-ready-reveal.mp3',
@@ -52,7 +60,7 @@ const AMBIENT_CUES: AmbientCue[] = [
   {
     filename: 'music-day.mp3',
     prompt:
-      '1692 colonial New England village daytime background music, warm yet tense acoustic folk drone, subtle wooden lute and low bowed strings, understated atmospheric loop',
+      'majestic warm atmospheric medieval fortress and village instrumental background music, acoustic lute, gentle harp arpeggios, noble bowed strings and cello, soft ambient warmth, calm kingdom atmosphere, loopable, no tambourine',
     durationSeconds: 22
   },
   {
@@ -85,7 +93,7 @@ const SFX_CUES: AmbientCue[] = [
   {
     filename: 'sfx-night.mp3',
     prompt:
-      'deep ominous church bell toll fading into cold night wind, 1692 Salem nightfall cue',
+      'crisp medieval bronze church bell toll followed by cold rushing night wind and low ominous string sting, clear day-to-night transition sound effect',
     durationSeconds: 2.0
   },
   {
@@ -185,14 +193,30 @@ async function generateSoundEffect(apiKey: string, cue: AmbientCue): Promise<Uin
   return new Uint8Array(await response.arrayBuffer())
 }
 
+function parseOnlyFilter(argv: string[]): Set<string> | null {
+  const onlyArg = argv.find((arg) => arg.startsWith('--only='))
+  if (!onlyArg) return null
+
+  return new Set(
+    onlyArg
+      .slice('--only='.length)
+      .split(',')
+      .map((name) => name.trim())
+      .filter(Boolean)
+  )
+}
+
 async function main(): Promise<void> {
   const force = process.argv.includes('--force')
+  const onlyFilter = parseOnlyFilter(process.argv)
   const voiceId = process.env.ELEVENLABS_VOICE_ID?.trim() || DEFAULT_VOICE_ID
   const apiKey = loadApiKey()
 
   mkdirSync(OUTPUT_DIR, { recursive: true })
 
   for (const cue of NARRATION_CUES) {
+    if (onlyFilter && !onlyFilter.has(cue.filename)) continue
+
     const targetPath = resolve(OUTPUT_DIR, cue.filename)
     if (!force && existsSync(targetPath)) {
       console.log(`Skipping existing ${cue.filename}`)
@@ -205,6 +229,8 @@ async function main(): Promise<void> {
   }
 
   for (const cue of [...AMBIENT_CUES, ...SFX_CUES]) {
+    if (onlyFilter && !onlyFilter.has(cue.filename)) continue
+
     const targetPath = resolve(OUTPUT_DIR, cue.filename)
     if (!force && existsSync(targetPath)) {
       console.log(`Skipping existing ${cue.filename}`)
