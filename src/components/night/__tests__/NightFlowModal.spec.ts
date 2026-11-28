@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { nextTick } from 'vue'
@@ -41,6 +41,10 @@ describe('NightFlowModal and RevealModal', () => {
     audioMocks.playCue.mockResolvedValue(undefined)
   })
 
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
   it('does not render dialogs or play cues during day phase', () => {
     setupDayGame()
     const nightWrapper = mount(NightFlowModal)
@@ -52,6 +56,7 @@ describe('NightFlowModal and RevealModal', () => {
   })
 
   it('requires selecting a witch target before advancing and steps through night to day', async () => {
+    vi.useFakeTimers()
     const store = setupDayGame()
     const nightWrapper = mount(NightFlowModal)
     const revealWrapper = mount(RevealModal)
@@ -96,8 +101,14 @@ describe('NightFlowModal and RevealModal', () => {
     expect(store.phase).toBe('night-constable')
     expect(audioMocks.playCue).toHaveBeenCalledWith('night-constable')
     expect(nightWrapper.find('[data-testid^="night-protect-option-"]').exists()).toBe(false)
+    expect(nightWrapper.find('[data-testid="night-constable-next"]').exists()).toBe(false)
+    expect(nightWrapper.get('[data-testid="night-constable-timer"]').text()).toContain('12 s')
 
-    await nightWrapper.get('[data-testid="night-constable-next"]').trigger('click')
+    vi.advanceTimersByTime(1000)
+    await nextTick()
+    expect(nightWrapper.get('[data-testid="night-constable-timer"]').text()).toContain('11 s')
+
+    vi.advanceTimersByTime(11_000)
     await nextTick()
 
     expect(store.phase).toBe('night-confession')
@@ -177,6 +188,7 @@ describe('NightFlowModal and RevealModal', () => {
   })
 
   it('replays the active audio cue in NightFlowModal and RevealModal', async () => {
+    vi.useFakeTimers()
     const store = setupDayGame()
     const nightWrapper = mount(NightFlowModal)
     const revealWrapper = mount(RevealModal)
@@ -197,7 +209,9 @@ describe('NightFlowModal and RevealModal', () => {
     await nightWrapper.get(`[data-testid="night-target-option-${chosenTarget.id}"]`).trigger('click')
 
     await nightWrapper.get('[data-testid="night-witches-next"]').trigger('click')
-    await nightWrapper.get('[data-testid="night-constable-next"]').trigger('click')
+    await nextTick()
+    vi.advanceTimersByTime(12_000)
+    await nextTick()
     await nightWrapper.get('[data-testid="night-reveal-button"]').trigger('click')
     await nextTick()
 
@@ -207,5 +221,130 @@ describe('NightFlowModal and RevealModal', () => {
     if (!revealReplay) throw new Error('Missing RevealModal replay button')
     await revealReplay.trigger('click')
     expect(audioMocks.playCue).toHaveBeenLastCalledWith('reveal-night')
+  })
+
+  it('clears the constable timer on unmount and when leaving night-constable early', async () => {
+    vi.useFakeTimers()
+    const store = setupDayGame()
+    const nightWrapper = mount(NightFlowModal)
+
+    expect(store.startNight().ok).toBe(true)
+    const chosenTarget = store.players[0]
+    if (!chosenTarget) throw new Error('Missing first player')
+    expect(store.selectNightTarget(chosenTarget.id).ok).toBe(true)
+    expect(store.advanceNightStep().ok).toBe(true)
+    await nextTick()
+    expect(store.phase).toBe('night-constable')
+
+    const advanceSpy = vi.spyOn(store, 'advanceNightStep')
+
+    vi.advanceTimersByTime(5000)
+    await nextTick()
+    expect(nightWrapper.get('[data-testid="night-constable-timer"]').text()).toContain('7 s')
+
+    store.phase = 'day'
+    await nextTick()
+    vi.advanceTimersByTime(12_000)
+    await nextTick()
+    expect(advanceSpy).not.toHaveBeenCalled()
+    expect(store.phase).toBe('day')
+
+    store.phase = 'night-constable'
+    await nextTick()
+    vi.advanceTimersByTime(4000)
+    await nextTick()
+    nightWrapper.unmount()
+
+    vi.advanceTimersByTime(12_000)
+    await nextTick()
+    expect(advanceSpy).not.toHaveBeenCalled()
+    expect(store.phase).toBe('night-constable')
+  })
+
+  it('waits for playCue(night-constable) to finish before starting the 12-second timer', async () => {
+    vi.useFakeTimers()
+    let resolveConstableCue!: () => void
+    audioMocks.playCue.mockImplementation((cueId?: string) => {
+      if (cueId === 'night-constable') {
+        return new Promise<void>((resolve) => {
+          resolveConstableCue = resolve
+        })
+      }
+      return Promise.resolve()
+    })
+
+    const store = setupDayGame()
+    const nightWrapper = mount(NightFlowModal)
+
+    expect(store.startNight().ok).toBe(true)
+    const chosenTarget = store.players[0]
+    if (!chosenTarget) throw new Error('Missing first player')
+    expect(store.selectNightTarget(chosenTarget.id).ok).toBe(true)
+    expect(store.advanceNightStep().ok).toBe(true)
+    await nextTick()
+
+    expect(store.phase).toBe('night-constable')
+    expect(nightWrapper.get('[data-testid="night-constable-timer"]').text()).toContain(
+      'Esperando fin de narración (12 s)'
+    )
+
+    vi.advanceTimersByTime(15_000)
+    await nextTick()
+    expect(store.phase).toBe('night-constable')
+    expect(nightWrapper.get('[data-testid="night-constable-timer"]').text()).toContain(
+      'Esperando fin de narración (12 s)'
+    )
+
+    resolveConstableCue()
+    await Promise.resolve()
+    await nextTick()
+
+    expect(nightWrapper.get('[data-testid="night-constable-timer"]').text()).toContain(
+      'Avanzando automáticamente en 12 s'
+    )
+
+    vi.advanceTimersByTime(1000)
+    await nextTick()
+    expect(nightWrapper.get('[data-testid="night-constable-timer"]').text()).toContain('11 s')
+
+    vi.advanceTimersByTime(11_000)
+    await nextTick()
+    expect(store.phase).toBe('night-confession')
+  })
+
+  it('does not start the constable timer if unmounted before narration ends', async () => {
+    vi.useFakeTimers()
+    let resolveConstableCue!: () => void
+    audioMocks.playCue.mockImplementation((cueId?: string) => {
+      if (cueId === 'night-constable') {
+        return new Promise<void>((resolve) => {
+          resolveConstableCue = resolve
+        })
+      }
+      return Promise.resolve()
+    })
+
+    const store = setupDayGame()
+    const nightWrapper = mount(NightFlowModal)
+
+    expect(store.startNight().ok).toBe(true)
+    const chosenTarget = store.players[0]
+    if (!chosenTarget) throw new Error('Missing first player')
+    expect(store.selectNightTarget(chosenTarget.id).ok).toBe(true)
+    expect(store.advanceNightStep().ok).toBe(true)
+    await nextTick()
+
+    expect(store.phase).toBe('night-constable')
+    const advanceSpy = vi.spyOn(store, 'advanceNightStep')
+
+    nightWrapper.unmount()
+    resolveConstableCue()
+    await Promise.resolve()
+    await nextTick()
+
+    vi.advanceTimersByTime(12_000)
+    await nextTick()
+    expect(advanceSpy).not.toHaveBeenCalled()
+    expect(store.phase).toBe('night-constable')
   })
 })

@@ -9,11 +9,23 @@ import { playAmbient, playCue, stopNarration, type AudioCueId } from '@/services
 import { useGameStore } from '@/stores/gameStore'
 import type { CharacterId, GamePhase } from '@/types/game'
 
+const CONSTABLE_TIMER_SECONDS = 12
+
 const gameStore = useGameStore()
 
 const isNarrating = ref(false)
 const activeCue = ref<AudioCueId | null>(null)
 const selectionError = ref<string | null>(null)
+const constableSecondsLeft = ref(CONSTABLE_TIMER_SECONDS)
+let constableIntervalId: ReturnType<typeof setInterval> | null = null
+let isDisposed = false
+
+const constableTimerLabel = computed(() => {
+  if (isNarrating.value) {
+    return `Esperando fin de narración (${String(constableSecondsLeft.value)} s)`
+  }
+  return `Avanzando automáticamente en ${String(constableSecondsLeft.value)} s`
+})
 
 const characterNameById = new Map<CharacterId, string>(
   SALEM_CHARACTERS.map((character) => [character.id, character.name])
@@ -49,9 +61,19 @@ async function playStepCue(cueId: AudioCueId): Promise<void> {
   isNarrating.value = true
   try {
     await playCue(cueId)
+  } catch {
+    // Audio playback failure must not block narration state or phase timer.
   } finally {
     if (activeCue.value === cueId) {
       isNarrating.value = false
+    }
+    if (
+      cueId === 'night-constable' &&
+      !isDisposed &&
+      gameStore.phase === 'night-constable' &&
+      constableIntervalId === null
+    ) {
+      startConstableTimer()
     }
   }
 }
@@ -84,10 +106,38 @@ function handleAdvance(): void {
   selectionError.value = null
 }
 
+function stopConstableTimer(): void {
+  if (constableIntervalId !== null) {
+    clearInterval(constableIntervalId)
+    constableIntervalId = null
+  }
+}
+
+function startConstableTimer(): void {
+  stopConstableTimer()
+  constableSecondsLeft.value = CONSTABLE_TIMER_SECONDS
+  constableIntervalId = setInterval(() => {
+    if (constableSecondsLeft.value > 1) {
+      constableSecondsLeft.value -= 1
+      return
+    }
+    stopConstableTimer()
+    constableSecondsLeft.value = 0
+    if (gameStore.phase === 'night-constable') {
+      handleAdvance()
+    }
+  }, 1000)
+}
+
 watch(
   () => gameStore.phase,
   (phase, previousPhase) => {
     selectionError.value = null
+    stopConstableTimer()
+    if (phase === 'night-constable') {
+      constableSecondsLeft.value = CONSTABLE_TIMER_SECONDS
+    }
+
     const cue = getNightCue(phase)
     if (cue) {
       if (phase === 'night-witches' && previousPhase !== 'night-witches') {
@@ -105,7 +155,9 @@ watch(
 )
 
 onScopeDispose(() => {
+  isDisposed = true
   stopAudio()
+  stopConstableTimer()
 })
 </script>
 
@@ -203,15 +255,13 @@ onScopeDispose(() => {
         Siguiente
       </SalButton>
 
-      <SalButton
+      <SalBadge
         v-else-if="gameStore.phase === 'night-constable'"
-        variant="primary"
-        size="lg"
-        block
-        data-testid="night-constable-next"
-        @click="handleAdvance">
-        Siguiente
-      </SalButton>
+        tone="accent"
+        size="md"
+        data-testid="night-constable-timer">
+        {{ constableTimerLabel }}
+      </SalBadge>
 
       <SalButton
         v-else

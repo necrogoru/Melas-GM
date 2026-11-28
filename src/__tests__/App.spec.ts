@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
 import { mount, type VueWrapper } from '@vue/test-utils'
 import { nextTick } from 'vue'
@@ -71,7 +71,12 @@ describe('App', () => {
     })
   })
 
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
   it('mounts the GameMasterView and runs end-to-end Crier flow from lobby through day and night', async () => {
+    vi.useFakeTimers()
     const pinia = createPinia()
     setActivePinia(pinia)
     const wrapper = mount(App, {
@@ -173,10 +178,12 @@ describe('App', () => {
     expect(store.phase).toBe('night-constable')
     expect(audioMocks.playAmbient).toHaveBeenCalledWith('night')
     expect(wrapper.get('[role="dialog"]').text()).toContain('Noche 1 · Alguacil')
+    expect(wrapper.find('[data-testid="night-constable-next"]').exists()).toBe(false)
+    expect(wrapper.get('[data-testid="night-constable-timer"]').text()).toContain('12 s')
 
     audioMocks.playAmbient.mockClear()
     audioMocks.playSfx.mockClear()
-    await wrapper.get('[data-testid="night-constable-next"]').trigger('click')
+    vi.advanceTimersByTime(12_000)
     await nextTick()
     expect(store.phase).toBe('night-confession')
     expect(audioMocks.playAmbient).toHaveBeenCalledWith('night')
