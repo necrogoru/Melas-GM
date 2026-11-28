@@ -108,6 +108,32 @@ describe('SalInput', () => {
 })
 
 describe('SalModal', () => {
+  it('traps focus when enabled and restores it on close', async () => {
+    const opener = document.createElement('button')
+    document.body.appendChild(opener)
+    opener.focus()
+    const wrapper = mount(SalModal, {
+      attachTo: document.body,
+      props: { open: true, title: 'Restart', manageFocus: true, size: 'lg' },
+      slots: { footer: '<button>First</button><button>Last</button>' }
+    })
+    await wrapper.vm.$nextTick()
+    const dialog = wrapper.get('[role="dialog"]')
+    expect(dialog.classes()).toContain('sal-modal__dialog--lg')
+    expect(dialog.element.contains(document.activeElement)).toBe(true)
+    const buttons = dialog.findAll('button')
+    const first = buttons[0]
+    const last = buttons[buttons.length - 1]
+    if (!first || !last) throw new Error('Expected dialog buttons')
+    last.element.focus()
+    await last.trigger('keydown', { key: 'Tab' })
+    expect(document.activeElement).toBe(first.element)
+    await wrapper.setProps({ open: false })
+    expect(document.activeElement).toBe(opener)
+    wrapper.unmount()
+    opener.remove()
+  })
+
   it('supports v-model:open via defineModel and closes on close button', async () => {
     const wrapper = mount(SalModal, {
       props: {

@@ -75,6 +75,7 @@
   --sal-control-sm: 32px;
   --sal-control-md: 40px;
   --sal-control-lg: 48px;
+  --sal-control-touch: 44px;
 
   /* Radii */
   --sal-radius-none: 0px;

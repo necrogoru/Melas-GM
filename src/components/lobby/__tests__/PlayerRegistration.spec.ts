@@ -34,6 +34,31 @@ describe('PlayerRegistration', () => {
     setActivePinia(createPinia())
   })
 
+  it('reviews fixed players and changes only to an available character', async () => {
+    const store = useGameStore()
+    for (let index = 0; index < 4; index++) {
+      const character = SALEM_CHARACTERS[index]
+      if (!character) throw new Error('Missing character')
+      store.addPlayer(`Player ${String(index + 1)}`, character.id)
+    }
+    const player = store.players[0]
+    const other = store.players[1]
+    const available = SALEM_CHARACTERS[4]
+    if (!player || !other || !available) throw new Error('Expected players and character')
+    const first = { ...player }
+    const wrapper = mount(PlayerRegistration, { props: { review: true } })
+
+    expect(wrapper.find('form').exists()).toBe(false)
+    expect(wrapper.find('[aria-label^="Quitar"]').exists()).toBe(false)
+    await wrapper.get('[aria-label="Cambiar personaje de Player 1"]').trigger('click')
+    expect(wrapper.get(`[data-character-option="${first.characterId}"]`).attributes('disabled')).toBeUndefined()
+    expect(wrapper.get(`[data-character-option="${other.characterId}"]`).attributes('disabled')).toBeDefined()
+    await wrapper.get(`[data-character-option="${available.id}"]`).trigger('click')
+    expect(store.players[0]).toEqual({ ...first, characterId: available.id })
+    await wrapper.get('[data-testid="play-button"]').trigger('click')
+    expect(store.phase).toBe('gathering')
+  })
+
   it('adds players with selected Salem characters and validates missing fields', async () => {
     const wrapper = mountRegistration()
     const store = useGameStore()

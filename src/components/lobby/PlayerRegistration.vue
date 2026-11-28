@@ -11,14 +11,21 @@ import { MAX_PLAYERS, MIN_PLAYERS, useGameStore } from '@/stores/gameStore'
 import type { CharacterId, SalemCharacter } from '@/types/game'
 
 const store = useGameStore()
+const props = withDefaults(defineProps<{ review?: boolean }>(), { review: false })
 
 const playerName = ref('')
 const selectedCharacterId = ref<CharacterId | null>(null)
 const isPickerOpen = ref(false)
 const formError = ref<string | undefined>(undefined)
+const editingPlayerId = ref<string | null>(null)
+const editingCharacterId = ref<CharacterId | null>(null)
+const isEditPickerOpen = ref(false)
 
 const takenCharacterIds = computed(() =>
   store.players.map((player) => player.characterId)
+)
+const otherCharacterIds = computed(() =>
+  store.players.filter((player) => player.id !== editingPlayerId.value).map((player) => player.characterId)
 )
 
 const isLobbyFull = computed(() => store.players.length >= MAX_PLAYERS)
@@ -30,6 +37,19 @@ const countTone = computed(() => (store.canStartGame ? 'success' : 'neutral'))
 watch([playerName, selectedCharacterId], () => {
   formError.value = undefined
 })
+
+watch(editingCharacterId, (characterId) => {
+  if (!characterId || !editingPlayerId.value) return
+  const result = store.updatePlayerCharacter(editingPlayerId.value, characterId)
+  formError.value = result.error
+})
+
+function editCharacter(playerId: string, characterId: CharacterId): void {
+  editingPlayerId.value = null
+  editingCharacterId.value = characterId
+  editingPlayerId.value = playerId
+  isEditPickerOpen.value = true
+}
 
 function findCharacter(characterId: CharacterId | null): SalemCharacter | undefined {
   if (!characterId) return undefined
@@ -76,8 +96,10 @@ function handleStartGame(): void {
     <SalCard variant="elevated">
       <template #header>
         <div class="player-registration__header">
-          <h2 class="player-registration__title">
-            Registro de jugadores
+          <h2
+            class="player-registration__title"
+            tabindex="-1">
+            {{ props.review ? 'Revisa los personajes' : 'Registro de jugadores' }}
           </h2>
 
           <SalBadge :tone="countTone">
@@ -86,12 +108,21 @@ function handleStartGame(): void {
         </div>
       </template>
 
-      <p class="player-registration__hint">
+      <p
+        v-if="props.review"
+        class="player-registration__hint">
+        Nombres fijos · Cambia personajes
+      </p>
+
+      <p
+        v-else
+        class="player-registration__hint">
         Registra entre {{ MIN_PLAYERS }} y {{ MAX_PLAYERS }} jugadores con personajes únicos de
         Salem.
       </p>
 
       <form
+        v-if="!props.review"
         class="player-registration__form"
         @submit.prevent="handleAddPlayer">
         <SalInput
@@ -129,7 +160,7 @@ function handleStartGame(): void {
       </form>
 
       <div
-        v-if="selectedCharacter"
+        v-if="!props.review && selectedCharacter"
         class="player-registration__preview">
         <VillagerSprite
           :character-id="selectedCharacter.id"
@@ -164,6 +195,15 @@ function handleStartGame(): void {
           </div>
 
           <SalButton
+            v-if="props.review"
+            variant="secondary"
+            :aria-label="`Cambiar personaje de ${player.name}`"
+            @click="editCharacter(player.id, player.characterId)">
+            Cambiar
+          </SalButton>
+
+          <SalButton
+            v-else
             variant="ghost"
             size="sm"
             :aria-label="`Quitar a ${player.name}`"
@@ -193,9 +233,16 @@ function handleStartGame(): void {
     </SalCard>
 
     <CharacterPickerModal
+      v-if="!props.review"
       v-model:open="isPickerOpen"
       v-model="selectedCharacterId"
       :taken-character-ids="takenCharacterIds" />
+
+    <CharacterPickerModal
+      v-else
+      v-model:open="isEditPickerOpen"
+      v-model="editingCharacterId"
+      :taken-character-ids="otherCharacterIds" />
   </section>
 </template>
 

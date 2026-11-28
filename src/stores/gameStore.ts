@@ -214,6 +214,21 @@ export const useGameStore = defineStore('gameStore', () => {
     players.value = players.value.filter((player) => player.id !== playerId)
   }
 
+  function updatePlayerCharacter(playerId: string, characterId: CharacterId): ActionResult {
+    if (phase.value !== 'lobby') {
+      return { ok: false, error: 'Solo puedes cambiar personajes en la sala inicial.' }
+    }
+    const player = players.value.find((entry) => entry.id === playerId)
+    if (!player || !VALID_CHARACTER_IDS.has(characterId)) {
+      return { ok: false, error: 'Jugador o personaje inválido.' }
+    }
+    if (players.value.some((entry) => entry.id !== playerId && entry.characterId === characterId)) {
+      return { ok: false, error: 'Ese personaje ya fue elegido.' }
+    }
+    player.characterId = characterId
+    return { ok: true }
+  }
+
   function startGame(): ActionResult {
     if (!canStartGame.value) {
       return {
@@ -339,6 +354,26 @@ export const useGameStore = defineStore('gameStore', () => {
     }
   }
 
+  function restartWithPlayers(): void {
+    skipPersist = true
+    try {
+      phase.value = 'lobby'
+      nightNumber.value = 0
+      nightTargetId.value = null
+      nightTargetFate.value = null
+      players.value = players.value.map((player) => ({ ...player, alive: true }))
+    } finally {
+      skipPersist = false
+    }
+    savePersistedState({
+      phase: phase.value,
+      players: players.value,
+      nightNumber: nightNumber.value,
+      nightTargetId: nightTargetId.value,
+      nightTargetFate: nightTargetFate.value
+    })
+  }
+
   return {
     phase,
     players,
@@ -351,6 +386,7 @@ export const useGameStore = defineStore('gameStore', () => {
     canStartGame,
     addPlayer,
     removePlayer,
+    updatePlayerCharacter,
     startGame,
     startDawn,
     completeDawn,
@@ -359,6 +395,7 @@ export const useGameStore = defineStore('gameStore', () => {
     advanceNightStep,
     setNightTargetFate,
     proceedToDay,
-    resetGame
+    resetGame,
+    restartWithPlayers
   }
 })
