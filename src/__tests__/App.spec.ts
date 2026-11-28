@@ -240,10 +240,42 @@ describe('App', () => {
     audioMocks.playAmbient.mockClear()
     await wrapper.get('[data-testid="new-game-button"]').trigger('click')
     await nextTick()
+    expect(store.phase).toBe('day')
+    expect(wrapper.get('[role="dialog"]').text()).toContain('Volver al inicio descarta el grupo.')
+    await wrapper.get('[data-testid="restart-empty"]').trigger('click')
+    await nextTick()
     expect(store.phase).toBe('lobby')
     expect(audioMocks.playAmbient).toHaveBeenCalledWith('day')
     expect(store.players).toHaveLength(0)
     expect(wakeLockMocks.releaseWakeLock).toHaveBeenCalled()
+  })
+
+  it('cancels restart or keeps the roster for character review', async () => {
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    const store = useGameStore()
+    for (let index = 0; index < 4; index++) {
+      const character = SALEM_CHARACTERS[index]
+      if (!character) throw new Error('Missing character')
+      store.addPlayer(`Player ${String(index + 1)}`, character.id)
+    }
+    store.startGame()
+    const roster = store.players.map((player) => ({ ...player }))
+    const wrapper = mount(App, { attachTo: document.body, global: { plugins: [pinia] } })
+    const opener = wrapper.get('[data-testid="new-game-button"]')
+    ;(opener.element as HTMLElement).focus()
+    await opener.trigger('click')
+    await nextTick()
+    await wrapper.get('[role="dialog"]').trigger('keydown', { key: 'Escape' })
+    expect(store.phase).toBe('gathering')
+    expect(store.players).toEqual(roster)
+    await opener.trigger('click')
+    await wrapper.get('[data-testid="restart-review"]').trigger('click')
+    expect(store.phase).toBe('lobby')
+    expect(store.players).toEqual(roster)
+    expect(wrapper.text()).toContain('Revisa los personajes')
+    expect(wrapper.find('form').exists()).toBe(false)
+    wrapper.unmount()
   })
 
   it('opens the Salem 1692 rules guide from the info button', async () => {

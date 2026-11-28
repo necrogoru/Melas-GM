@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onScopeDispose, ref, watch } from 'vue'
+import { computed, nextTick, onScopeDispose, ref, watch } from 'vue'
 import PlayerRegistration from '@/components/lobby/PlayerRegistration.vue'
 import GameRulesModal from '@/components/lobby/GameRulesModal.vue'
 import DawnSetupModal from '@/components/night/DawnSetupModal.vue'
@@ -8,6 +8,7 @@ import RevealModal from '@/components/night/RevealModal.vue'
 import SalBadge from '@/components/sal-ui/SalBadge.vue'
 import SalButton from '@/components/sal-ui/SalButton.vue'
 import SalCard from '@/components/sal-ui/SalCard.vue'
+import SalModal from '@/components/sal-ui/SalModal.vue'
 import GameStartTransition from '@/components/village/GameStartTransition.vue'
 import IsometricSalemBackdrop from '@/components/village/IsometricSalemBackdrop.vue'
 import MiniatureVillage from '@/components/village/MiniatureVillage.vue'
@@ -40,6 +41,9 @@ const wakeLockSupported = isWakeLockSupported()
 
 const isRulesOpen = ref(false)
 const isStartTransitionOpen = ref(false)
+const isRestartOpen = ref(false)
+const isRestartReview = ref(false)
+const panel = ref<HTMLElement | null>(null)
 
 const isActiveGameplay = computed(() => store.phase !== 'lobby')
 
@@ -128,11 +132,16 @@ function handleStartNight(): void {
   store.startNight()
 }
 
-function handleResetGame(): void {
+async function handleRestart(keepPlayers: boolean): Promise<void> {
+  isRestartOpen.value = false
+  isRestartReview.value = keepPlayers
   isStartTransitionOpen.value = false
   stopNarration()
-  store.resetGame()
+  if (keepPlayers) store.restartWithPlayers()
+  else store.resetGame()
   void releaseWakeLock().then(syncWakeLockState)
+  await nextTick()
+  panel.value?.querySelector<HTMLElement>('h2')?.focus()
 }
 
 watch(
@@ -259,8 +268,12 @@ onScopeDispose(() => {
           :phase="store.phase" />
       </div>
 
-      <div class="game-master__panel">
-        <PlayerRegistration v-if="store.phase === 'lobby'" />
+      <div
+        ref="panel"
+        class="game-master__panel">
+        <PlayerRegistration
+          v-if="store.phase === 'lobby'"
+          :review="isRestartReview" />
 
         <SalCard
           v-else-if="store.phase === 'gathering'"
@@ -317,7 +330,7 @@ onScopeDispose(() => {
               variant="ghost"
               size="sm"
               data-testid="new-game-button"
-              @click="handleResetGame">
+              @click="isRestartOpen = true">
               Nueva partida
             </SalButton>
           </template>
@@ -358,7 +371,7 @@ onScopeDispose(() => {
               variant="ghost"
               size="sm"
               data-testid="new-game-button"
-              @click="handleResetGame">
+              @click="isRestartOpen = true">
               Nueva partida
             </SalButton>
           </template>
@@ -386,6 +399,38 @@ onScopeDispose(() => {
       </div>
     </div>
 
+    <SalModal
+      v-model:open="isRestartOpen"
+      title="¿Jugar otra vez con este grupo?"
+      size="lg"
+      manage-focus>
+      <p>Al revisar, conservas los nombres. Puedes cambiar los personajes.</p>
+
+      <p>Volver al inicio descarta el grupo.</p>
+
+      <template #footer>
+        <div class="game-master__restart-actions">
+          <SalButton
+            variant="primary"
+            size="lg"
+            block
+            data-testid="restart-review"
+            @click="handleRestart(true)">
+            Sí, revisar personajes
+          </SalButton>
+
+          <SalButton
+            variant="secondary"
+            size="lg"
+            block
+            data-testid="restart-empty"
+            @click="handleRestart(false)">
+            No, volver al inicio
+          </SalButton>
+        </div>
+      </template>
+    </SalModal>
+
     <DawnSetupModal />
 
     <NightFlowModal />
@@ -399,6 +444,13 @@ onScopeDispose(() => {
 </template>
 
 <style scoped>
+.game-master__restart-actions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sal-space-2);
+  width: 100%;
+}
+
 .game-master {
   position: relative;
   z-index: var(--sal-z-shell);

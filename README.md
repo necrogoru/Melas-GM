@@ -41,3 +41,4 @@ bun scripts/generate-audio.ts
 ## Documentation
 
 - [Salem 1692 Rules Summary (ES)](docs/salem-1692-rules.md)
+- [Sal UI components](docs/sal-ui.md)

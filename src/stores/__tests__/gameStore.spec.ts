@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
 import { SALEM_CHARACTERS } from '@/data/characters'
 import { STORAGE_KEY, useGameStore } from '@/stores/gameStore'
+import type { CharacterId } from '@/types/game'
 
 function charIdAt(index: number) {
   const character = SALEM_CHARACTERS[index]
@@ -332,6 +333,53 @@ describe('useGameStore', () => {
   })
 
   describe('localStorage persistence', () => {
+    it('restarts with the existing roster and persists the reset round', () => {
+      const store = setupDawnGame()
+      store.completeDawn()
+      store.startNight()
+      const target = store.players[0]
+      if (!target) throw new Error('Expected night target')
+      expect(store.selectNightTarget(target.id).ok).toBe(true)
+      expect(store.advanceNightStep().ok).toBe(true)
+      expect(store.advanceNightStep().ok).toBe(true)
+      expect(store.advanceNightStep().ok).toBe(true)
+      expect(store.setNightTargetFate('died').ok).toBe(true)
+      const roster = store.players.map((player) => ({ ...player }))
+
+      store.restartWithPlayers()
+
+      expect(store.phase).toBe('lobby')
+      expect(store.nightNumber).toBe(0)
+      expect(store.nightTargetId).toBeNull()
+      expect(store.nightTargetFate).toBeNull()
+      const restartedRoster = roster.map((player) => ({ ...player, alive: true }))
+      expect(store.players).toEqual(restartedRoster)
+      setActivePinia(createPinia())
+      expect(useGameStore().players).toEqual(restartedRoster)
+      expect(useGameStore().nightNumber).toBe(0)
+      expect(useGameStore().nightTargetId).toBeNull()
+      expect(useGameStore().nightTargetFate).toBeNull()
+      expect(useGameStore().phase).toBe('lobby')
+    })
+
+    it('validates character changes while preserving player identity', () => {
+      const store = useGameStore()
+      const [id] = registerPlayers(4)
+      if (!id) throw new Error('Expected player')
+      const player = store.players[0]
+      if (!player) throw new Error('Expected player')
+      const original = { ...player }
+
+      expect(store.updatePlayerCharacter(id, charIdAt(0)).ok).toBe(true)
+      expect(store.updatePlayerCharacter(id, charIdAt(1)).ok).toBe(false)
+      expect(store.updatePlayerCharacter('missing', charIdAt(4)).ok).toBe(false)
+      expect(store.updatePlayerCharacter(id, 'invalid' as CharacterId).ok).toBe(false)
+      expect(store.updatePlayerCharacter(id, charIdAt(4)).ok).toBe(true)
+      expect(store.players[0]).toEqual({ ...original, characterId: charIdAt(4) })
+      expect(store.startGame().ok).toBe(true)
+      expect(store.updatePlayerCharacter(id, charIdAt(5)).ok).toBe(false)
+    })
+
     it('persists Crier state under v2 key and restores it on store re-instantiation', () => {
       expect(STORAGE_KEY).toBe('salem-gm:state:v2')
       const store = setupDawnGame()

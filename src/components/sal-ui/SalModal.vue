@@ -1,19 +1,69 @@
 <script setup lang="ts">
-import { useId } from 'vue'
+import { nextTick, onBeforeUnmount, ref, useId, watch } from 'vue'
 
 export interface SalModalProps {
   title?: string
   closable?: boolean
+  size?: 'md' | 'lg'
+  manageFocus?: boolean
 }
 
 const props = withDefaults(defineProps<SalModalProps>(), {
   title: undefined,
-  closable: true
+  closable: true,
+  size: 'md',
+  manageFocus: false
 })
 
 const open = defineModel<boolean>('open', { default: false })
 
 const titleId = useId()
+const dialog = ref<HTMLElement | null>(null)
+let previousFocus: HTMLElement | null = null
+
+function focusableElements(): HTMLElement[] {
+  return Array.from(dialog.value?.querySelectorAll<HTMLElement>(
+    'button:not(:disabled), [href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])'
+  ) ?? []).filter((element) => !element.hasAttribute('hidden'))
+}
+
+function restoreFocus(): void {
+  if (previousFocus?.isConnected) previousFocus.focus()
+  previousFocus = null
+}
+
+watch(open, async (isOpen) => {
+  if (!props.manageFocus) return
+  if (!isOpen) {
+    restoreFocus()
+    return
+  }
+  previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null
+  await nextTick()
+  if (open.value) (focusableElements()[0] ?? dialog.value)?.focus()
+}, { immediate: true, flush: 'post' })
+
+onBeforeUnmount(restoreFocus)
+
+function trapFocus(event: KeyboardEvent): void {
+  if (!props.manageFocus || event.key !== 'Tab') return
+  const elements = focusableElements()
+  if (!elements.length) {
+    event.preventDefault()
+    dialog.value?.focus()
+    return
+  }
+  const first = elements[0]
+  const last = elements[elements.length - 1]
+  if (!first || !last) return
+  if (event.shiftKey && (document.activeElement === first || !dialog.value?.contains(document.activeElement))) {
+    event.preventDefault()
+    last.focus()
+  } else if (!event.shiftKey && (document.activeElement === last || !dialog.value?.contains(document.activeElement))) {
+    event.preventDefault()
+    first.focus()
+  }
+}
 
 function close() {
   if (!props.closable) return
@@ -26,12 +76,15 @@ function close() {
     v-if="open"
     class="sal-modal__backdrop"
     @click.self="close"
-    @keydown.escape="close">
+    @keydown.escape="close"
+    @keydown="trapFocus">
     <div
+      ref="dialog"
       role="dialog"
       aria-modal="true"
+      tabindex="-1"
       :aria-labelledby="title ? titleId : undefined"
-      class="sal-modal__dialog">
+      :class="['sal-modal__dialog', { 'sal-modal__dialog--lg': size === 'lg' }]">
       <header
         v-if="title || closable"
         class="sal-modal__header">
@@ -104,6 +157,10 @@ function close() {
     var(--sal-shadow-modal);
 }
 
+.sal-modal__dialog--lg {
+  max-width: 608px;
+}
+
 .sal-modal__header {
   display: flex;
   align-items: center;
@@ -126,8 +183,8 @@ function close() {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: var(--sal-control-sm);
-  min-height: var(--sal-control-sm);
+  min-width: var(--sal-control-touch);
+  min-height: var(--sal-control-touch);
   padding: 0;
   border: var(--sal-border-width-thin) solid var(--sal-border-hud);
   border-radius: var(--sal-radius-pixel);
