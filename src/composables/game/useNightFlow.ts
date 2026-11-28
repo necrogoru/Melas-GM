@@ -53,6 +53,7 @@ export function useNightFlow() {
         stopAudio()
         if (phase === 'day') {
           playAmbient('day')
+          void playStepCue('dawn-village')
         }
       }
     },

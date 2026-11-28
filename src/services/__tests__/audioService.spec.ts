@@ -433,9 +433,10 @@ describe('audioService', () => {
     expect(context.sources).toHaveLength(0)
   })
 
-  it('defines the 5 official Town Crier cues with MP3 sources and Spanish fallback text', () => {
+  it('defines the Town Crier cues with MP3 sources and Spanish fallback text', () => {
     const expectedCueIds: AudioCueId[] = [
       'dawn-witches',
+      'dawn-village',
       'night-witches',
       'night-constable',
       'night-confession',

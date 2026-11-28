@@ -70,6 +70,7 @@ describe('DawnSetupModal', () => {
     expect(store.phase).toBe('day')
     expect(audioMocks.stopNarration).toHaveBeenCalled()
     expect(audioMocks.playAmbient).toHaveBeenCalledWith('day')
+    expect(audioMocks.playCue).toHaveBeenLastCalledWith('dawn-village')
     expect(wrapper.find('[role="dialog"]').exists()).toBe(false)
   })
 })

@@ -1,5 +1,6 @@
 export type AudioCueId =
   | 'dawn-witches'
+  | 'dawn-village'
   | 'night-witches'
   | 'night-constable'
   | 'night-confession'
@@ -32,6 +33,10 @@ export const SFX_TRACKS: Record<SfxId, string> = {
 }
 
 export const AUDIO_CUES: Record<AudioCueId, AudioCueDefinition> = {
+  'dawn-village': {
+    src: '/audio/dawn-village.mp3',
+    fallbackText: 'Pueblo de Salem, despierten y abran los ojos.'
+  },
   'dawn-witches': {
     src: '/audio/dawn-witches.mp3',
     fallbackText:

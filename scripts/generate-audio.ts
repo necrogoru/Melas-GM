@@ -19,6 +19,10 @@ interface AmbientCue {
 
 const NARRATION_CUES: NarrationCue[] = [
   {
+    filename: 'dawn-village.mp3',
+    text: 'Pueblo de Salem, despierten y abran los ojos.'
+  },
+  {
     filename: 'dawn-witches.mp3',
     text: 'El alba cae sobre Salem. Todos cierren los ojos. Brujas, abran los ojos, reconózcanse en silencio y entreguen el Gato Negro.'
   },
