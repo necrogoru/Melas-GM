@@ -400,6 +400,8 @@ onScopeDispose(() => {
 
 <style scoped>
 .game-master {
+  position: relative;
+  z-index: var(--sal-z-shell);
   display: flex;
   flex-direction: column;
   gap: var(--sal-space-4);
