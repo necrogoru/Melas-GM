@@ -1,7 +1,13 @@
 import { computed, ref, watch } from 'vue'
 import { defineStore } from 'pinia'
 import { SALEM_CHARACTERS } from '@/data/characters'
-import type { ActionResult, CharacterId, GamePhase, Player } from '@/types/game'
+import type {
+  ActionResult,
+  CharacterId,
+  GamePhase,
+  NightTargetFate,
+  Player
+} from '@/types/game'
 
 export const MIN_PLAYERS = 4
 export const MAX_PLAYERS = 12
@@ -12,6 +18,7 @@ interface PersistedGameState {
   players: Player[]
   nightNumber: number
   nightTargetId: string | null
+  nightTargetFate: NightTargetFate | null
 }
 
 const VALID_PHASES: readonly GamePhase[] = [
@@ -37,13 +44,17 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
-function isPlayer(value: unknown): value is Player {
+// Stored states from before the fate feature have no alive field
+type PersistedPlayer = Omit<Player, 'alive'> & { alive?: boolean }
+
+function isPlayer(value: unknown): value is PersistedPlayer {
   return (
     isRecord(value) &&
     typeof value.id === 'string' &&
     typeof value.name === 'string' &&
     typeof value.characterId === 'string' &&
-    VALID_CHARACTER_IDS.has(value.characterId)
+    VALID_CHARACTER_IDS.has(value.characterId) &&
+    (value.alive === undefined || typeof value.alive === 'boolean')
   )
 }
 
@@ -70,12 +81,21 @@ function parsePersistedState(raw: string): PersistedGameState | null {
     ) {
       return null
     }
+    if (
+      parsed.nightTargetFate !== undefined &&
+      parsed.nightTargetFate !== null &&
+      parsed.nightTargetFate !== 'saved' &&
+      parsed.nightTargetFate !== 'died'
+    ) {
+      return null
+    }
 
     return {
       phase: parsed.phase as GamePhase,
-      players: parsed.players,
+      players: parsed.players.map((player) => ({ ...player, alive: player.alive ?? true })),
       nightNumber: parsed.nightNumber,
-      nightTargetId: typeof parsed.nightTargetId === 'string' ? parsed.nightTargetId : null
+      nightTargetId: typeof parsed.nightTargetId === 'string' ? parsed.nightTargetId : null,
+      nightTargetFate: (parsed.nightTargetFate ?? null)
     }
   } catch {
     return null
@@ -117,18 +137,20 @@ export const useGameStore = defineStore('gameStore', () => {
   const players = ref<Player[]>(initial?.players ?? [])
   const nightNumber = ref(initial?.nightNumber ?? 0)
   const nightTargetId = ref<string | null>(initial?.nightTargetId ?? null)
+  const nightTargetFate = ref<NightTargetFate | null>(initial?.nightTargetFate ?? null)
 
   let skipPersist = false
 
   watch(
-    [phase, players, nightNumber, nightTargetId],
+    [phase, players, nightNumber, nightTargetId, nightTargetFate],
     () => {
       if (skipPersist) return
       savePersistedState({
         phase: phase.value,
         players: players.value,
         nightNumber: nightNumber.value,
-        nightTargetId: nightTargetId.value
+        nightTargetId: nightTargetId.value,
+        nightTargetFate: nightTargetFate.value
       })
     },
     { deep: true, flush: 'sync' }
@@ -150,6 +172,8 @@ export const useGameStore = defineStore('gameStore', () => {
     if (!nightTargetId.value) return null
     return players.value.find((player) => player.id === nightTargetId.value) ?? null
   })
+
+  const alivePlayers = computed(() => players.value.filter((player) => player.alive))
 
   function addPlayer(name: string, characterId: CharacterId): ActionResult {
     if (phase.value !== 'lobby') {
@@ -178,7 +202,8 @@ export const useGameStore = defineStore('gameStore', () => {
     players.value.push({
       id: crypto.randomUUID(),
       name: trimmedName,
-      characterId
+      characterId,
+      alive: true
     })
 
     return { ok: true }
@@ -199,6 +224,7 @@ export const useGameStore = defineStore('gameStore', () => {
 
     nightNumber.value = 0
     nightTargetId.value = null
+    nightTargetFate.value = null
     phase.value = 'gathering'
 
     return { ok: true }
@@ -231,6 +257,7 @@ export const useGameStore = defineStore('gameStore', () => {
 
     nightNumber.value += 1
     nightTargetId.value = null
+    nightTargetFate.value = null
     phase.value = 'night-witches'
 
     return { ok: true }
@@ -244,6 +271,9 @@ export const useGameStore = defineStore('gameStore', () => {
     const target = players.value.find((player) => player.id === playerId)
     if (!target) {
       return { ok: false, error: 'Jugador no encontrado.' }
+    }
+    if (!target.alive) {
+      return { ok: false, error: 'No puedes elegir a un jugador eliminado.' }
     }
 
     nightTargetId.value = target.id
@@ -265,12 +295,32 @@ export const useGameStore = defineStore('gameStore', () => {
     return { ok: true }
   }
 
+  function setNightTargetFate(fate: NightTargetFate): ActionResult {
+    if (phase.value !== 'reveal') {
+      return { ok: false, error: 'Solo puedes marcar el destino durante la revelación.' }
+    }
+
+    const target = nightTargetPlayer.value
+    if (!target) {
+      return { ok: false, error: 'No hay una víctima que marcar.' }
+    }
+
+    nightTargetFate.value = fate
+    target.alive = fate === 'saved'
+    return { ok: true }
+  }
+
   function proceedToDay(): ActionResult {
     if (phase.value !== 'reveal') {
       return { ok: false, error: 'No hay una revelación activa.' }
     }
 
+    if (nightTargetPlayer.value && nightTargetFate.value === null) {
+      return { ok: false, error: 'Marca si la víctima se salva o muere antes de continuar.' }
+    }
+
     nightTargetId.value = null
+    nightTargetFate.value = null
     phase.value = 'day'
     return { ok: true }
   }
@@ -282,6 +332,7 @@ export const useGameStore = defineStore('gameStore', () => {
       players.value = []
       nightNumber.value = 0
       nightTargetId.value = null
+      nightTargetFate.value = null
       clearPersistedState()
     } finally {
       skipPersist = false
@@ -293,7 +344,9 @@ export const useGameStore = defineStore('gameStore', () => {
     players,
     nightNumber,
     nightTargetId,
+    nightTargetFate,
     nightTargetPlayer,
+    alivePlayers,
     availableCharacters,
     canStartGame,
     addPlayer,
@@ -304,6 +357,7 @@ export const useGameStore = defineStore('gameStore', () => {
     startNight,
     selectNightTarget,
     advanceNightStep,
+    setNightTargetFate,
     proceedToDay,
     resetGame
   }

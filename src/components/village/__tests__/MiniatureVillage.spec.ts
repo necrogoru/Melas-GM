@@ -9,7 +9,8 @@ function createAllPlayers(): Player[] {
   return SALEM_CHARACTERS.map((character, index) => ({
     id: `player-${String(index + 1)}`,
     name: `Jugador ${String(index + 1)}`,
-    characterId: character.id
+    characterId: character.id,
+    alive: true
   }))
 }
 
@@ -108,6 +109,32 @@ describe('MiniatureVillage', () => {
     expect(sprites).toHaveLength(12)
     expect(sprites.every((sprite) => sprite.classes().includes('is-alive'))).toBe(true)
     expect(wrapper.html()).not.toMatch(/bruja|witch|alguacil|constable|gato negro|eliminado/i)
+  })
+
+  it('renders eliminated villagers as dead ghosts while the rest stay alive', () => {
+    const players = createAllPlayers()
+    const eliminated = players[2]
+    if (!eliminated) throw new Error('Missing third player')
+    eliminated.alive = false
+
+    const wrapper = mount(MiniatureVillage, {
+      props: {
+        players,
+        phase: 'day'
+      }
+    })
+
+    const sprites = wrapper.findAllComponents(VillagerSprite)
+    expect(sprites).toHaveLength(12)
+
+    const deadSprite = sprites[2]
+    if (!deadSprite) throw new Error('Missing third sprite')
+    expect(deadSprite.attributes('data-alive')).toBe('false')
+    expect(deadSprite.text()).toContain('Eliminado')
+
+    const aliveSprites = sprites.filter((sprite) => sprite.attributes('data-alive') === 'true')
+    expect(aliveSprites).toHaveLength(11)
+    expect(aliveSprites.every((sprite) => !sprite.text().includes('Eliminado'))).toBe(true)
   })
 
   it('transitions sky mood across lobby, dawn, day, and night phases', () => {

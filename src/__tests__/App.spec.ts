@@ -204,6 +204,26 @@ describe('App', () => {
     expect(
       revealTargetCard.find(`[data-character-id="${witchTarget.characterId}"]`).exists()
     ).toBe(true)
+    expect(wrapper.get('[data-testid="reveal-fate-badge"]').text()).toContain('Sin marcar')
+
+    await wrapper.get('[data-testid="reveal-continue-button"]').trigger('click')
+    await nextTick()
+    expect(store.phase).toBe('reveal')
+    expect(wrapper.get('[data-testid="reveal-fate-error"]').text()).toBe(
+      'Marca si la víctima se salva o muere antes de continuar.'
+    )
+
+    await wrapper.get('[data-testid="reveal-fate-died"]').trigger('click')
+    await nextTick()
+    expect(store.nightTargetFate).toBe('died')
+    expect(witchTarget.alive).toBe(false)
+    expect(wrapper.get('[data-testid="reveal-fate-badge"]').text()).toContain('Eliminada')
+    expect(
+      wrapper
+        .get('[data-testid="reveal-target-card"]')
+        .find(`[data-character-id="${witchTarget.characterId}"]`)
+        .attributes('data-alive')
+    ).toBe('false')
 
     audioMocks.playAmbient.mockClear()
     audioMocks.playSfx.mockClear()
@@ -211,6 +231,7 @@ describe('App', () => {
     await nextTick()
     expect(store.phase).toBe('day')
     expect(store.nightTargetId).toBeNull()
+    expect(store.nightTargetFate).toBeNull()
     expect(audioMocks.playSfx).toHaveBeenCalledWith('day')
     expect(audioMocks.playAmbient).toHaveBeenCalledWith('day')
 

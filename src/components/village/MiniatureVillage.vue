@@ -428,6 +428,7 @@ function spriteDelay(index: number): string {
           <VillagerSprite
             :character-id="player.characterId"
             :player-name="player.name"
+            :alive="player.alive"
             :size="spriteSize"
             :animation-delay="spriteDelay(index)" />
         </li>

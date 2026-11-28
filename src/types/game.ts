@@ -34,7 +34,10 @@ export interface Player {
   id: string
   name: string
   characterId: CharacterId
+  alive: boolean
 }
+
+export type NightTargetFate = 'saved' | 'died'
 
 export interface ActionResult {
   ok: boolean

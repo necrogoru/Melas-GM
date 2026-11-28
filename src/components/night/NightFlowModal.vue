@@ -219,7 +219,7 @@ onScopeDispose(() => {
 
         <div class="night-flow__targets">
           <button
-            v-for="player in gameStore.players"
+            v-for="player in gameStore.alivePlayers"
             :key="player.id"
             type="button"
             :data-testid="`night-target-option-${player.id}`"

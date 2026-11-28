@@ -30,6 +30,28 @@ function setupDawnGame(count = 4) {
   return store
 }
 
+function setupRevealGame() {
+  const store = setupDawnGame()
+  expect(store.completeDawn().ok).toBe(true)
+  expect(store.startNight().ok).toBe(true)
+  const target = store.players[1]
+  if (!target) throw new Error('Expected second player')
+  expect(store.selectNightTarget(target.id).ok).toBe(true)
+  expect(store.advanceNightStep().ok).toBe(true)
+  expect(store.advanceNightStep().ok).toBe(true)
+  expect(store.advanceNightStep().ok).toBe(true)
+  expect(store.phase).toBe('reveal')
+  return { store, target }
+}
+
+function storedPlayers() {
+  return [0, 1, 2, 3].map((index) => ({
+    id: `p-${String(index)}`,
+    name: `Player ${String(index + 1)}`,
+    characterId: charIdAt(index)
+  }))
+}
+
 describe('SALEM_CHARACTERS', () => {
   it('defines all 12 unique Salem 1692 characters', () => {
     expect(SALEM_CHARACTERS).toHaveLength(12)
@@ -52,6 +74,7 @@ describe('useGameStore', () => {
       expect(store.nightNumber).toBe(0)
       expect(store.nightTargetId).toBeNull()
       expect(store.nightTargetPlayer).toBeNull()
+      expect(store.nightTargetFate).toBeNull()
       expect(store.canStartGame).toBe(false)
     })
 
@@ -65,14 +88,17 @@ describe('useGameStore', () => {
       expect(store.players).toHaveLength(1)
     })
 
-    it('stores only id, name, and characterId on players', () => {
+    it('stores only id, name, characterId, and alive on players', () => {
       const store = useGameStore()
       const charA = charIdAt(0)
       expect(store.addPlayer('Alice', charA).ok).toBe(true)
 
       const alice = store.players[0]
       expect(alice).toBeDefined()
-      expect(new Set(Object.keys(alice ?? {}))).toEqual(new Set(['characterId', 'id', 'name']))
+      expect(new Set(Object.keys(alice ?? {}))).toEqual(
+        new Set(['characterId', 'id', 'name', 'alive'])
+      )
+      expect(alice?.alive).toBe(true)
     })
 
     it('enforces 4 to 12 players to start the game', () => {
@@ -155,9 +181,11 @@ describe('useGameStore', () => {
       expect(store.nightTargetPlayer).toEqual(target)
 
       expect(store.advanceNightStep().ok).toBe(false)
+      expect(store.setNightTargetFate('saved').ok).toBe(true)
       expect(store.proceedToDay().ok).toBe(true)
       expect(store.phase).toBe('day')
       expect(store.nightTargetId).toBeNull()
+      expect(store.nightTargetFate).toBeNull()
       expect(store.nightTargetPlayer).toBeNull()
 
       expect(store.startNight().ok).toBe(true)
@@ -182,11 +210,105 @@ describe('useGameStore', () => {
     })
   })
 
+  describe('night target fate', () => {
+    it('gates proceedToDay until the victim fate is marked', () => {
+      const { store, target } = setupRevealGame()
+      expect(store.nightTargetFate).toBeNull()
+
+      const blocked = store.proceedToDay()
+      expect(blocked.ok).toBe(false)
+      expect(blocked.error).toBe('Marca si la víctima se salva o muere antes de continuar.')
+      expect(store.phase).toBe('reveal')
+      expect(store.nightTargetId).toBe(target.id)
+
+      expect(store.setNightTargetFate('saved').ok).toBe(true)
+      expect(store.proceedToDay().ok).toBe(true)
+      expect(store.phase).toBe('day')
+      expect(store.nightTargetId).toBeNull()
+      expect(store.nightTargetFate).toBeNull()
+    })
+
+    it('marks and changes the fate, updating the victim alive state', () => {
+      const { store, target } = setupRevealGame()
+      expect(target.alive).toBe(true)
+
+      expect(store.setNightTargetFate('died').ok).toBe(true)
+      expect(store.nightTargetFate).toBe('died')
+      expect(target.alive).toBe(false)
+
+      expect(store.setNightTargetFate('saved').ok).toBe(true)
+      expect(store.nightTargetFate).toBe('saved')
+      expect(target.alive).toBe(true)
+    })
+
+    it('rejects fate marking outside reveal or without a victim', () => {
+      const store = setupDawnGame()
+      expect(store.setNightTargetFate('saved').ok).toBe(false)
+
+      localStorage.setItem(
+        STORAGE_KEY,
+        JSON.stringify({
+          phase: 'reveal',
+          players: store.players.map((player) => ({ ...player })),
+          nightNumber: 1,
+          nightTargetId: null
+        })
+      )
+      setActivePinia(createPinia())
+      const noVictim = useGameStore()
+      expect(noVictim.phase).toBe('reveal')
+      expect(noVictim.nightTargetPlayer).toBeNull()
+      expect(noVictim.setNightTargetFate('saved').ok).toBe(false)
+      expect(noVictim.proceedToDay().ok).toBe(true)
+      expect(noVictim.phase).toBe('day')
+    })
+
+    it('excludes dead players from alivePlayers and night targeting', () => {
+      const { store, target } = setupRevealGame()
+      expect(store.alivePlayers).toHaveLength(4)
+
+      expect(store.setNightTargetFate('died').ok).toBe(true)
+      expect(store.proceedToDay().ok).toBe(true)
+      expect(store.alivePlayers).toHaveLength(3)
+      expect(store.alivePlayers.some((player) => player.id === target.id)).toBe(false)
+
+      expect(store.startNight().ok).toBe(true)
+      expect(store.selectNightTarget(target.id).ok).toBe(false)
+      expect(store.nightTargetId).toBeNull()
+
+      const survivor = store.alivePlayers[0]
+      if (!survivor) throw new Error('Expected an alive player')
+      expect(store.selectNightTarget(survivor.id).ok).toBe(true)
+    })
+
+    it('clears fate on startNight and resetGame', () => {
+      const { store } = setupRevealGame()
+      expect(store.setNightTargetFate('died').ok).toBe(true)
+      store.resetGame()
+      expect(store.nightTargetFate).toBeNull()
+
+      localStorage.setItem(
+        STORAGE_KEY,
+        JSON.stringify({
+          phase: 'day',
+          players: storedPlayers(),
+          nightNumber: 1,
+          nightTargetId: null,
+          nightTargetFate: 'died'
+        })
+      )
+      setActivePinia(createPinia())
+      const restored = useGameStore()
+      expect(restored.nightTargetFate).toBe('died')
+      expect(restored.startNight().ok).toBe(true)
+      expect(restored.nightTargetFate).toBeNull()
+    })
+  })
+
   describe('removal of board-state tracking', () => {
-    it('does not expose secret role, alive, or table resolution state or actions', () => {
+    it('does not expose secret role or table resolution state or actions', () => {
       const store = useGameStore()
       const removedKeys = [
-        'alivePlayers',
         'blackCatHolderId',
         'lastResolution',
         'winner',
@@ -261,6 +383,69 @@ describe('useGameStore', () => {
       setActivePinia(createPinia())
       const fromLegacyPhase = useGameStore()
       expect(fromLegacyPhase.phase).toBe('lobby')
+    })
+
+    it('restores nightTargetFate and player alive on re-instantiation', () => {
+      const { store, target } = setupRevealGame()
+      expect(store.setNightTargetFate('died').ok).toBe(true)
+
+      setActivePinia(createPinia())
+      const restored = useGameStore()
+      expect(restored.phase).toBe('reveal')
+      expect(restored.nightTargetId).toBe(target.id)
+      expect(restored.nightTargetFate).toBe('died')
+      expect(restored.nightTargetPlayer?.alive).toBe(false)
+      expect(restored.alivePlayers).toHaveLength(3)
+    })
+
+    it('defaults missing alive to true and missing fate to null on hydration', () => {
+      localStorage.setItem(
+        STORAGE_KEY,
+        JSON.stringify({ phase: 'day', players: storedPlayers(), nightNumber: 1 })
+      )
+      setActivePinia(createPinia())
+      const store = useGameStore()
+      expect(store.players).toHaveLength(4)
+      expect(store.players.every((player) => player.alive)).toBe(true)
+      expect(store.alivePlayers).toHaveLength(4)
+      expect(store.nightTargetId).toBeNull()
+      expect(store.nightTargetFate).toBeNull()
+    })
+
+    it('rejects stored state when alive or nightTargetFate is invalid', () => {
+      const players = storedPlayers()
+      const first = players[0]
+      if (!first) throw new Error('Expected first player')
+
+      localStorage.setItem(
+        STORAGE_KEY,
+        JSON.stringify({
+          phase: 'reveal',
+          players: [{ ...first, alive: 'yes' }, ...players.slice(1)],
+          nightNumber: 1,
+          nightTargetId: first.id,
+          nightTargetFate: 'saved'
+        })
+      )
+      setActivePinia(createPinia())
+      const fromBadAlive = useGameStore()
+      expect(fromBadAlive.phase).toBe('lobby')
+      expect(fromBadAlive.players).toEqual([])
+
+      localStorage.setItem(
+        STORAGE_KEY,
+        JSON.stringify({
+          phase: 'reveal',
+          players: storedPlayers(),
+          nightNumber: 1,
+          nightTargetId: first.id,
+          nightTargetFate: 'murdered'
+        })
+      )
+      setActivePinia(createPinia())
+      const fromBadFate = useGameStore()
+      expect(fromBadFate.phase).toBe('lobby')
+      expect(fromBadFate.players).toEqual([])
     })
 
     it('clears persisted state on resetGame', () => {

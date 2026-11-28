@@ -99,18 +99,106 @@ class MockUtterance {
   }
 }
 
+class MockGainNode {
+  gain = { value: 1 }
+  connect = vi.fn<(destination: unknown) => void>()
+}
+
+class MockBufferSource {
+  buffer: object | null = null
+  loop = false
+  start = vi.fn<(when?: number) => void>()
+  stop = vi.fn<() => void>()
+  connect = vi.fn<(destination: unknown) => void>()
+  disconnect = vi.fn<() => void>()
+}
+
+class MockAudioContext {
+  static instances: MockAudioContext[] = []
+  static shouldFailDecode = false
+  static shouldBlockResume = false
+
+  state: 'suspended' | 'running' = 'running'
+  destination = {}
+  gains: MockGainNode[] = []
+  sources: MockBufferSource[] = []
+  resume = vi.fn<() => Promise<void>>(() => {
+    if (!MockAudioContext.shouldBlockResume) {
+      this.state = 'running'
+    }
+    return Promise.resolve()
+  })
+
+  constructor() {
+    MockAudioContext.instances.push(this)
+  }
+
+  createGain(): MockGainNode {
+    const gain = new MockGainNode()
+    this.gains.push(gain)
+    return gain
+  }
+
+  createBufferSource(): MockBufferSource {
+    const source = new MockBufferSource()
+    this.sources.push(source)
+    return source
+  }
+
+  decodeAudioData(data: ArrayBuffer): Promise<object> {
+    if (MockAudioContext.shouldFailDecode) {
+      return Promise.reject(new Error('Ambient decode failed'))
+    }
+    return Promise.resolve({ data })
+  }
+}
+
+interface MockFetchResponse {
+  ok: boolean
+  arrayBuffer: () => Promise<ArrayBuffer>
+}
+
+function createFetchMock() {
+  return vi.fn<(url: string) => Promise<MockFetchResponse>>(() =>
+    Promise.resolve({
+      ok: true,
+      arrayBuffer: () => Promise.resolve(new ArrayBuffer(8))
+    })
+  )
+}
+
 describe('audioService', () => {
   const originalAudio = globalThis.Audio
   const originalSpeechSynthesis = window.speechSynthesis
   const originalUtterance = globalThis.SpeechSynthesisUtterance
+  let fetchMock = createFetchMock()
+
+  const lastContext = (): MockAudioContext => {
+    const instances = MockAudioContext.instances
+    const context = instances[instances.length - 1]
+    if (!context) throw new Error('Expected playAmbient to create an AudioContext')
+    return context
+  }
 
   beforeEach(() => {
     MockAudio.instances = []
     MockAudio.shouldFailPlay = false
+    MockAudioContext.shouldFailDecode = false
+    MockAudioContext.shouldBlockResume = false
     vi.stubGlobal('Audio', MockAudio)
+    vi.stubGlobal('AudioContext', MockAudioContext)
+    fetchMock = createFetchMock()
+    vi.stubGlobal('fetch', fetchMock)
     setMuted(false)
     stopNarration()
     stopAmbient()
+    const instances = MockAudioContext.instances
+    const context = instances[instances.length - 1]
+    if (context) {
+      context.state = 'running'
+      context.sources.length = 0
+      context.resume.mockClear()
+    }
   })
 
   afterEach(() => {
@@ -127,24 +215,222 @@ describe('audioService', () => {
     vi.unstubAllGlobals()
   })
 
-  it('plays ambient loop for day and night and stops cleanly', () => {
+  // Fallback tests run first: a successful decode caches its track for the module's lifetime.
+  it('falls back to the HTMLAudio loop when decoding fails and retries on unlock', async () => {
+    MockAudioContext.shouldFailDecode = true
+    MockAudio.shouldFailPlay = true
+    playAmbient('day')
+    await vi.waitFor(() => {
+      expect(MockAudio.instances).toHaveLength(1)
+    })
+    const audio = MockAudio.instances[0]
+    expect(audio?.src).toBe('/audio/music-day.mp3')
+    expect(audio?.loop).toBe(true)
+    expect(audio?.paused).toBe(true)
+
+    await Promise.resolve()
+    MockAudio.shouldFailPlay = false
+    unlockAudio()
+    await Promise.resolve()
+    expect(audio?.paused).toBe(false)
+    expect(audio?.volume).toBe(AMBIENT_BASE_VOLUME)
+  })
+
+  it('falls back to the HTMLAudio loop when the track fetch fails', async () => {
+    fetchMock.mockRejectedValueOnce(new Error('network down'))
+    playAmbient('day')
+    await vi.waitFor(() => {
+      expect(MockAudio.instances).toHaveLength(1)
+    })
+    const audio = MockAudio.instances[0]
+    expect(audio?.src).toBe('/audio/music-day.mp3')
+    expect(audio?.loop).toBe(true)
+    expect(audio?.paused).toBe(false)
+  })
+
+  it('falls back to the HTMLAudio loop when AudioContext is unavailable', () => {
+    vi.stubGlobal('AudioContext', undefined)
     playAmbient('day')
     expect(MockAudio.instances).toHaveLength(1)
-    const dayAudio = MockAudio.instances[0]
-    expect(dayAudio?.src).toBe('/audio/music-day.mp3')
-    expect(dayAudio?.loop).toBe(true)
-    expect(dayAudio?.volume).toBe(AMBIENT_BASE_VOLUME)
-    expect(dayAudio?.paused).toBe(false)
+    const audio = MockAudio.instances[0]
+    expect(audio?.src).toBe('/audio/music-day.mp3')
+    expect(audio?.loop).toBe(true)
+    expect(audio?.volume).toBe(AMBIENT_BASE_VOLUME)
+    expect(audio?.paused).toBe(false)
+  })
+
+  it('plays ambient as a looping Web Audio buffer source and stops it on switch and stop', async () => {
+    playAmbient('day')
+    const context = lastContext()
+    await vi.waitFor(() => {
+      expect(context.sources).toHaveLength(1)
+    })
+    const daySource = context.sources[0]
+    expect(fetchMock).toHaveBeenCalledWith('/audio/music-day.mp3')
+    expect(daySource?.loop).toBe(true)
+    expect(daySource?.start).toHaveBeenCalledWith(0)
+    expect(daySource?.connect).toHaveBeenCalledWith(context.gains[0])
+    expect(context.gains[0]?.gain.value).toBe(AMBIENT_BASE_VOLUME)
 
     playAmbient('night')
-    expect(dayAudio?.paused).toBe(true)
-    expect(MockAudio.instances).toHaveLength(2)
-    const nightAudio = MockAudio.instances[1]
-    expect(nightAudio?.src).toBe('/audio/music-night.mp3')
-    expect(nightAudio?.loop).toBe(true)
+    await vi.waitFor(() => {
+      expect(context.sources).toHaveLength(2)
+    })
+    expect(daySource?.stop).toHaveBeenCalled()
+    expect(daySource?.disconnect).toHaveBeenCalled()
+    const nightSource = context.sources[1]
+    expect(nightSource?.loop).toBe(true)
+    expect(fetchMock).toHaveBeenCalledWith('/audio/music-night.mp3')
 
     stopAmbient()
-    expect(nightAudio?.paused).toBe(true)
+    expect(nightSource?.stop).toHaveBeenCalled()
+    expect(nightSource?.disconnect).toHaveBeenCalled()
+  })
+
+  it('caches decoded ambient buffers per track', async () => {
+    const countDayFetches = () =>
+      fetchMock.mock.calls.filter(([url]) => url === '/audio/music-day.mp3').length
+
+    playAmbient('day')
+    const context = lastContext()
+    await vi.waitFor(() => {
+      expect(context.sources).toHaveLength(1)
+    })
+    const dayBuffer = context.sources[0]?.buffer
+    const dayFetches = countDayFetches()
+
+    playAmbient('night')
+    await vi.waitFor(() => {
+      expect(context.sources).toHaveLength(2)
+    })
+
+    playAmbient('day')
+    await vi.waitFor(() => {
+      expect(context.sources).toHaveLength(3)
+    })
+    expect(context.sources[2]?.buffer).toBe(dayBuffer)
+    expect(countDayFetches()).toBe(dayFetches)
+  })
+
+  it('syncs gain and resumes a suspended context on same-track re-call without restarting', async () => {
+    playAmbient('day')
+    const context = lastContext()
+    await vi.waitFor(() => {
+      expect(context.sources).toHaveLength(1)
+    })
+    const gain = context.gains[0]
+    if (gain) gain.gain.value = 0.9
+    context.state = 'suspended'
+
+    playAmbient('day')
+
+    expect(gain?.gain.value).toBe(AMBIENT_BASE_VOLUME)
+    expect(context.resume).toHaveBeenCalled()
+    expect(context.sources).toHaveLength(1)
+  })
+
+  it.each<AudioCueId>([
+    'dawn-witches',
+    'night-witches',
+    'night-constable',
+    'night-confession',
+    'reveal-night'
+  ])('ducks ambient gain while playing %s and restores it when ended', async (cueId) => {
+    playAmbient('night')
+    const context = lastContext()
+    await vi.waitFor(() => {
+      expect(context.sources).toHaveLength(1)
+    })
+    const gain = context.gains[0]
+    expect(gain?.gain.value).toBe(AMBIENT_BASE_VOLUME)
+
+    const cuePromise = playCue(cueId)
+    expect(MockAudio.instances).toHaveLength(1)
+
+    const cueAudio = MockAudio.instances[0]
+    expect(cueAudio?.src).toBe(`/audio/${cueId}.mp3`)
+    expect(getAmbientVolume()).toBe(AMBIENT_DUCKED_VOLUME)
+    expect(gain?.gain.value).toBe(AMBIENT_DUCKED_VOLUME)
+
+    cueAudio?.emit('ended')
+    await cuePromise
+
+    expect(getAmbientVolume()).toBe(AMBIENT_BASE_VOLUME)
+    expect(gain?.gain.value).toBe(AMBIENT_BASE_VOLUME)
+  })
+
+  it('mutes ambient gain and skips narration when muted', async () => {
+    playAmbient('day')
+    const context = lastContext()
+    await vi.waitFor(() => {
+      expect(context.sources).toHaveLength(1)
+    })
+    const gain = context.gains[0]
+
+    expect(isMuted()).toBe(false)
+    expect(toggleMute()).toBe(true)
+    expect(isMuted()).toBe(true)
+    expect(gain?.gain.value).toBe(0)
+
+    await playCue('night-constable')
+    expect(MockAudio.instances).toHaveLength(0)
+
+    expect(toggleMute()).toBe(false)
+    expect(gain?.gain.value).toBe(AMBIENT_BASE_VOLUME)
+  })
+
+  it('starts pending ambient playback on pointerdown and keydown unlock', async () => {
+    MockAudioContext.shouldBlockResume = true
+    playAmbient('day')
+    const context = lastContext()
+    context.state = 'suspended'
+    await vi.waitFor(() => {
+      expect(context.resume).toHaveBeenCalledTimes(1)
+    })
+    expect(context.sources).toHaveLength(0)
+
+    MockAudioContext.shouldBlockResume = false
+    document.dispatchEvent(new Event('pointerdown'))
+    await vi.waitFor(() => {
+      expect(context.sources).toHaveLength(1)
+    })
+    expect(context.sources[0]?.loop).toBe(true)
+    expect(context.sources[0]?.start).toHaveBeenCalledWith(0)
+
+    stopAmbient()
+    context.state = 'suspended'
+    MockAudioContext.shouldBlockResume = true
+    playAmbient('night')
+    await vi.waitFor(() => {
+      expect(context.resume).toHaveBeenCalledTimes(3)
+    })
+    expect(context.sources).toHaveLength(1)
+
+    MockAudioContext.shouldBlockResume = false
+    document.dispatchEvent(new Event('keydown'))
+    await vi.waitFor(() => {
+      expect(context.sources).toHaveLength(2)
+    })
+    expect(context.sources[1]?.loop).toBe(true)
+  })
+
+  it('clears pending ambient playback on stop', async () => {
+    MockAudioContext.shouldBlockResume = true
+    playAmbient('day')
+    const context = lastContext()
+    context.state = 'suspended'
+    await vi.waitFor(() => {
+      expect(context.resume).toHaveBeenCalled()
+    })
+    expect(context.sources).toHaveLength(0)
+
+    stopAmbient()
+    MockAudioContext.shouldBlockResume = false
+    unlockAudio()
+    document.dispatchEvent(new Event('pointerdown'))
+    await Promise.resolve()
+
+    expect(context.sources).toHaveLength(0)
   })
 
   it('defines the 5 official Town Crier cues with MP3 sources and Spanish fallback text', () => {
@@ -161,32 +447,6 @@ describe('audioService', () => {
       expect(AUDIO_CUES[cueId].src).toBe(`/audio/${cueId}.mp3`)
       expect(AUDIO_CUES[cueId].fallbackText.trim().length).toBeGreaterThan(0)
     }
-  })
-
-  it.each<AudioCueId>([
-    'dawn-witches',
-    'night-witches',
-    'night-constable',
-    'night-confession',
-    'reveal-night'
-  ])('ducks ambient audio while playing %s and restores volume when ended', async (cueId) => {
-    playAmbient('night')
-    const ambientAudio = MockAudio.instances[0]
-    expect(ambientAudio?.volume).toBe(AMBIENT_BASE_VOLUME)
-
-    const cuePromise = playCue(cueId)
-    expect(MockAudio.instances).toHaveLength(2)
-
-    const cueAudio = MockAudio.instances[1]
-    expect(cueAudio?.src).toBe(`/audio/${cueId}.mp3`)
-    expect(getAmbientVolume()).toBe(AMBIENT_DUCKED_VOLUME)
-    expect(ambientAudio?.volume).toBe(AMBIENT_DUCKED_VOLUME)
-
-    cueAudio?.emit('ended')
-    await cuePromise
-
-    expect(getAmbientVolume()).toBe(AMBIENT_BASE_VOLUME)
-    expect(ambientAudio?.volume).toBe(AMBIENT_BASE_VOLUME)
   })
 
   it('falls back to Spanish speechSynthesis when MP3 fails to play', async () => {
@@ -228,22 +488,6 @@ describe('audioService', () => {
     await expect(playCue('night-confession')).resolves.toBeUndefined()
   })
 
-  it('mutes ambient audio and skips narration when muted', async () => {
-    playAmbient('day')
-    const ambientAudio = MockAudio.instances[0]
-
-    expect(isMuted()).toBe(false)
-    expect(toggleMute()).toBe(true)
-    expect(isMuted()).toBe(true)
-    expect(ambientAudio?.volume).toBe(0)
-
-    await playCue('night-constable')
-    expect(MockAudio.instances).toHaveLength(1)
-
-    expect(toggleMute()).toBe(false)
-    expect(ambientAudio?.volume).toBe(AMBIENT_BASE_VOLUME)
-  })
-
   it('plays stage SFX and skips SFX when muted', () => {
     playSfx('start')
     playSfx('dawn')
@@ -266,32 +510,6 @@ describe('audioService', () => {
     setMuted(true)
     playSfx('reveal')
     expect(MockAudio.instances).toHaveLength(5)
-  })
-
-  it('retries autoplay-blocked ambient playback on unlockAudio and user interaction', async () => {
-    MockAudio.shouldFailPlay = true
-    playAmbient('day')
-    const dayAudio = MockAudio.instances[0]
-    expect(dayAudio?.paused).toBe(true)
-
-    await Promise.resolve()
-    MockAudio.shouldFailPlay = false
-
-    unlockAudio()
-    await Promise.resolve()
-    expect(dayAudio?.paused).toBe(false)
-
-    stopAmbient()
-    MockAudio.shouldFailPlay = true
-    playAmbient('night')
-    const nightAudio = MockAudio.instances[1]
-    expect(nightAudio?.paused).toBe(true)
-
-    await Promise.resolve()
-    MockAudio.shouldFailPlay = false
-    document.dispatchEvent(new Event('pointerdown'))
-    await Promise.resolve()
-    expect(nightAudio?.paused).toBe(false)
   })
 
   it('has generated ambient music and stage SFX MP3 files in public/audio', () => {

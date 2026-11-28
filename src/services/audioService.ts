@@ -61,6 +61,12 @@ export const AUDIO_CUES: Record<AudioCueId, AudioCueDefinition> = {
 
 let activeAmbientAudio: HTMLAudioElement | null = null
 let currentAmbientTrack: AmbientTrackId | null = null
+let ambientContext: AudioContext | null = null
+let ambientGain: GainNode | null = null
+let ambientSource: AudioBufferSourceNode | null = null
+let pendingAmbientBuffer: AudioBuffer | null = null
+let ambientLoadGeneration = 0
+const ambientBufferCache = new Map<AmbientTrackId, AudioBuffer>()
 let activeNarrationAudio: HTMLAudioElement | null = null
 let muted = false
 let narrating = false
@@ -104,12 +110,82 @@ function attemptAmbientPlay(audio: HTMLAudioElement): void {
   )
 }
 
+function ensureAmbientContext(): AudioContext | null {
+  if (typeof AudioContext === 'undefined') return null
+  if (ambientContext) return ambientContext
+  try {
+    ambientContext = new AudioContext()
+    ambientGain = ambientContext.createGain()
+    ambientGain.connect(ambientContext.destination)
+  } catch {
+    ambientContext = null
+    ambientGain = null
+  }
+  return ambientContext
+}
+
+async function loadAmbientBuffer(context: AudioContext, track: AmbientTrackId): Promise<AudioBuffer> {
+  const cached = ambientBufferCache.get(track)
+  if (cached) return cached
+  const response = await fetch(AMBIENT_TRACKS[track])
+  if (!response.ok) throw new Error(`Ambient track request failed: ${AMBIENT_TRACKS[track]}`)
+  const buffer = await context.decodeAudioData(await response.arrayBuffer())
+  ambientBufferCache.set(track, buffer)
+  return buffer
+}
+
+function startAmbientSource(buffer: AudioBuffer): void {
+  if (!ambientContext || !ambientGain) return
+  const source = ambientContext.createBufferSource()
+  source.buffer = buffer
+  // Sample-accurate loop: HTMLAudio.loop re-primes the MP3 decoder at the seam on mobile.
+  source.loop = true
+  source.connect(ambientGain)
+  source.start(0)
+  ambientSource = source
+}
+
+function stopAmbientSource(): void {
+  if (!ambientSource) return
+  ambientSource.stop()
+  ambientSource.disconnect()
+  ambientSource = null
+}
+
+function tryStartPendingAmbient(): void {
+  const context = ambientContext
+  if (!context) return
+  const startPending = () => {
+    if (context.state !== 'running' || !pendingAmbientBuffer) return
+    startAmbientSource(pendingAmbientBuffer)
+    pendingAmbientBuffer = null
+    detachUnlockListeners()
+  }
+  if (context.state === 'running') {
+    startPending()
+    return
+  }
+  void context.resume().then(startPending, () => undefined)
+}
+
+function playAmbientFallback(track: AmbientTrackId): void {
+  if (typeof Audio === 'undefined') return
+  const audio = new Audio(AMBIENT_TRACKS[track])
+  audio.loop = true
+  activeAmbientAudio = audio
+  syncAmbientVolume()
+  attemptAmbientPlay(audio)
+}
+
 export function getAmbientVolume(): number {
   if (muted) return 0
   return narrating ? AMBIENT_DUCKED_VOLUME : AMBIENT_BASE_VOLUME
 }
 
 function syncAmbientVolume(): void {
+  if (ambientGain) {
+    ambientGain.gain.value = getAmbientVolume()
+  }
   if (activeAmbientAudio) {
     activeAmbientAudio.volume = getAmbientVolume()
   }
@@ -244,38 +320,63 @@ export function playSfx(id: SfxId): void {
 }
 
 export function unlockAudio(): void {
-  if (!activeAmbientAudio || !activeAmbientAudio.paused || !currentAmbientTrack || muted) {
-    return
-  }
+  if (muted || !currentAmbientTrack) return
 
-  syncAmbientVolume()
-  attemptAmbientPlay(activeAmbientAudio)
-}
-
-export function playAmbient(track: AmbientTrackId): void {
-  if (currentAmbientTrack === track && activeAmbientAudio) {
-    syncAmbientVolume()
+  if (activeAmbientAudio) {
     if (activeAmbientAudio.paused) {
+      syncAmbientVolume()
       attemptAmbientPlay(activeAmbientAudio)
     }
     return
   }
 
-  stopAmbient()
-
-  if (typeof Audio === 'undefined') return
-
-  const audio = new Audio(AMBIENT_TRACKS[track])
-  audio.loop = true
-  activeAmbientAudio = audio
-  currentAmbientTrack = track
+  if (!ambientContext) return
   syncAmbientVolume()
+  tryStartPendingAmbient()
+}
 
-  attemptAmbientPlay(audio)
+export function playAmbient(track: AmbientTrackId): void {
+  if (currentAmbientTrack === track) {
+    syncAmbientVolume()
+    unlockAudio()
+    return
+  }
+
+  stopAmbient()
+  currentAmbientTrack = track
+
+  const context = ensureAmbientContext()
+  if (!context) {
+    playAmbientFallback(track)
+    return
+  }
+
+  syncAmbientVolume()
+  const generation = ambientLoadGeneration
+  void loadAmbientBuffer(context, track).then(
+    (buffer) => {
+      if (generation !== ambientLoadGeneration) return
+      if (context.state === 'running') {
+        startAmbientSource(buffer)
+        detachUnlockListeners()
+        return
+      }
+      pendingAmbientBuffer = buffer
+      attachUnlockListeners()
+      tryStartPendingAmbient()
+    },
+    () => {
+      if (generation !== ambientLoadGeneration) return
+      playAmbientFallback(track)
+    }
+  )
 }
 
 export function stopAmbient(): void {
+  ambientLoadGeneration += 1
   detachUnlockListeners()
+  stopAmbientSource()
+  pendingAmbientBuffer = null
   if (activeAmbientAudio) {
     activeAmbientAudio.pause()
     activeAmbientAudio.currentTime = 0
@@ -294,7 +395,7 @@ export function setMuted(nextMuted: boolean): void {
     stopNarration()
   }
   syncAmbientVolume()
-  if (!muted && activeAmbientAudio?.paused) {
+  if (!muted) {
     unlockAudio()
   }
 }

@@ -135,13 +135,86 @@ describe('NightFlowModal and RevealModal', () => {
     expect(revealWrapper.text()).toContain('tres últimas palabras')
     expect(revealWrapper.text()).toContain('Barajen el descarte')
 
+    expect(revealWrapper.text()).toContain('Destino de la víctima')
+    expect(revealWrapper.get('[data-testid="reveal-fate-badge"]').text()).toContain('Sin marcar')
+    expect(
+      revealWrapper.get('[data-testid="reveal-fate-saved"]').attributes('aria-pressed')
+    ).toBe('false')
+    expect(revealWrapper.get('[data-testid="reveal-fate-died"]').attributes('aria-pressed')).toBe(
+      'false'
+    )
+
+    await revealWrapper.get('[data-testid="reveal-continue-button"]').trigger('click')
+    await nextTick()
+
+    expect(store.phase).toBe('reveal')
+    expect(
+      revealWrapper.get('[data-testid="reveal-continue-button"]').attributes('disabled')
+    ).toBeUndefined()
+    const fateError = revealWrapper.get('[data-testid="reveal-fate-error"]')
+    expect(fateError.attributes('role')).toBe('alert')
+    expect(fateError.text()).toBe('Marca si la víctima se salva o muere antes de continuar.')
+
+    await revealWrapper.get('[data-testid="reveal-fate-saved"]').trigger('click')
+    await nextTick()
+
+    expect(store.nightTargetFate).toBe('saved')
+    expect(chosenTarget.alive).toBe(true)
+    expect(revealWrapper.get('[data-testid="reveal-fate-badge"]').text()).toContain('Viva')
+    expect(
+      revealWrapper.get('[data-testid="reveal-fate-saved"]').attributes('aria-pressed')
+    ).toBe('true')
+    expect(revealWrapper.find('[data-testid="reveal-fate-error"]').exists()).toBe(false)
+    const savedSprite = targetCard.get(`[data-character-id="${chosenTarget.characterId}"]`)
+    expect(savedSprite.attributes('data-alive')).toBe('true')
+    expect(savedSprite.attributes('aria-label')).toContain('vivo')
+
+    await revealWrapper.get('[data-testid="reveal-fate-died"]').trigger('click')
+    await nextTick()
+
+    expect(store.nightTargetFate).toBe('died')
+    expect(chosenTarget.alive).toBe(false)
+    expect(revealWrapper.get('[data-testid="reveal-fate-badge"]').text()).toContain('Eliminada')
+    expect(revealWrapper.get('[data-testid="reveal-fate-died"]').attributes('aria-pressed')).toBe(
+      'true'
+    )
+    expect(
+      revealWrapper.get('[data-testid="reveal-fate-saved"]').attributes('aria-pressed')
+    ).toBe('false')
+    const deadSprite = targetCard.get(`[data-character-id="${chosenTarget.characterId}"]`)
+    expect(deadSprite.attributes('data-alive')).toBe('false')
+    expect(deadSprite.attributes('aria-label')).toContain('eliminado')
+
     await revealWrapper.get('[data-testid="reveal-continue-button"]').trigger('click')
     await nextTick()
 
     expect(store.phase).toBe('day')
     expect(store.nightTargetId).toBeNull()
+    expect(store.nightTargetFate).toBeNull()
     expect(revealWrapper.find('[role="dialog"]').exists()).toBe(false)
     expect(audioMocks.playAmbient).toHaveBeenCalledWith('day')
+  })
+
+  it('excludes eliminated players from the witch target grid and rejects selecting them', async () => {
+    const store = setupDayGame()
+    const eliminated = store.players[1]
+    if (!eliminated) throw new Error('Missing second player')
+    eliminated.alive = false
+
+    const nightWrapper = mount(NightFlowModal)
+    expect(store.startNight().ok).toBe(true)
+    await nextTick()
+
+    const targetButtons = nightWrapper.findAll('[data-testid^="night-target-option-"]')
+    expect(targetButtons).toHaveLength(store.alivePlayers.length)
+    expect(
+      nightWrapper.find(`[data-testid="night-target-option-${eliminated.id}"]`).exists()
+    ).toBe(false)
+
+    const result = store.selectNightTarget(eliminated.id)
+    expect(result.ok).toBe(false)
+    expect(result.error).toBe('No puedes elegir a un jugador eliminado.')
+    expect(store.nightTargetId).toBeNull()
   })
 
   it('shows a safe fallback in RevealModal when nightTargetPlayer is null', async () => {
@@ -153,6 +226,15 @@ describe('NightFlowModal and RevealModal', () => {
     const targetCard = revealWrapper.get('[data-testid="reveal-target-card"]')
     expect(targetCard.text()).toContain('No se seleccionó víctima esta noche')
     expect(targetCard.find('[data-character-id]').exists()).toBe(false)
+    expect(revealWrapper.find('[data-testid="reveal-fate-badge"]').exists()).toBe(false)
+    expect(revealWrapper.find('[data-testid="reveal-fate-saved"]').exists()).toBe(false)
+    expect(revealWrapper.find('[data-testid="reveal-fate-died"]').exists()).toBe(false)
+
+    await revealWrapper.get('[data-testid="reveal-continue-button"]').trigger('click')
+    await nextTick()
+
+    expect(store.phase).toBe('day')
+    expect(revealWrapper.find('[data-testid="reveal-fate-error"]').exists()).toBe(false)
   })
 
   it('shows Game Master hablando while narrating', async () => {

@@ -8,12 +8,13 @@ import VillagerSprite from '@/components/village/VillagerSprite.vue'
 import { SALEM_CHARACTERS } from '@/data/characters'
 import { playAmbient, playCue, stopNarration, type AudioCueId } from '@/services/audioService'
 import { useGameStore } from '@/stores/gameStore'
-import type { CharacterId } from '@/types/game'
+import type { CharacterId, NightTargetFate } from '@/types/game'
 
 const gameStore = useGameStore()
 
 const isNarrating = ref(false)
 const activeCue = ref<AudioCueId | null>(null)
+const fateError = ref<string | null>(null)
 
 const characterNameById = new Map<CharacterId, string>(
   SALEM_CHARACTERS.map((character) => [character.id, character.name])
@@ -28,6 +29,12 @@ const targetPlayer = computed(() => gameStore.nightTargetPlayer)
 const targetCharacterName = computed(() => {
   if (!targetPlayer.value) return ''
   return characterNameById.get(targetPlayer.value.characterId) ?? targetPlayer.value.characterId
+})
+
+const fateStatus = computed<{ tone: 'neutral' | 'success' | 'danger'; label: string }>(() => {
+  if (gameStore.nightTargetFate === 'saved') return { tone: 'success', label: 'Viva' }
+  if (gameStore.nightTargetFate === 'died') return { tone: 'danger', label: 'Eliminada' }
+  return { tone: 'neutral', label: 'Sin marcar' }
 })
 
 async function playRevealCue(cueId: AudioCueId): Promise<void> {
@@ -52,10 +59,24 @@ function stopAudio(): void {
   isNarrating.value = false
 }
 
+function handleMarkFate(fate: NightTargetFate): void {
+  const result = gameStore.setNightTargetFate(fate)
+  if (!result.ok) {
+    fateError.value = result.error ?? null
+    return
+  }
+  fateError.value = null
+}
+
 function handleContinue(): void {
   stopAudio()
   const result = gameStore.proceedToDay()
-  if (result.ok && gameStore.phase === 'day') {
+  if (!result.ok) {
+    fateError.value = result.error ?? null
+    return
+  }
+  fateError.value = null
+  if (gameStore.phase === 'day') {
     playAmbient('day')
   }
 }
@@ -63,6 +84,7 @@ function handleContinue(): void {
 watch(
   () => gameStore.phase,
   (phase, previousPhase) => {
+    fateError.value = null
     if (phase === 'reveal') {
       void playRevealCue('reveal-night')
       return
@@ -124,6 +146,7 @@ onScopeDispose(() => {
             <div class="reveal-modal__portrait">
               <VillagerSprite
                 :character-id="targetPlayer.characterId"
+                :alive="targetPlayer.alive"
                 size="md" />
             </div>
 
@@ -144,6 +167,51 @@ onScopeDispose(() => {
             class="reveal-modal__killed">
             <p class="reveal-modal__headline">
               No se seleccionó víctima esta noche
+            </p>
+          </div>
+
+          <div
+            v-if="targetPlayer"
+            class="reveal-modal__fate">
+            <div class="reveal-modal__fate-head">
+              <p class="reveal-modal__fate-label">
+                Destino de la víctima
+              </p>
+
+              <SalBadge
+                :tone="fateStatus.tone"
+                size="sm"
+                data-testid="reveal-fate-badge">
+                {{ fateStatus.label }}
+              </SalBadge>
+            </div>
+
+            <div class="reveal-modal__fate-actions">
+              <SalButton
+                variant="secondary"
+                size="md"
+                data-testid="reveal-fate-saved"
+                :aria-pressed="gameStore.nightTargetFate === 'saved'"
+                @click="handleMarkFate('saved')">
+                Se salva
+              </SalButton>
+
+              <SalButton
+                variant="danger"
+                size="md"
+                data-testid="reveal-fate-died"
+                :aria-pressed="gameStore.nightTargetFate === 'died'"
+                @click="handleMarkFate('died')">
+                Muere
+              </SalButton>
+            </div>
+
+            <p
+              v-if="fateError"
+              role="alert"
+              data-testid="reveal-fate-error"
+              class="reveal-modal__fate-error">
+              {{ fateError }}
             </p>
           </div>
 
@@ -270,6 +338,44 @@ onScopeDispose(() => {
   gap: var(--sal-space-2);
   font-size: var(--sal-font-size-sm);
   color: var(--sal-text-secondary);
+  line-height: 1.45;
+}
+
+.reveal-modal__fate {
+  align-self: stretch;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sal-space-2);
+  padding-top: var(--sal-space-3);
+  border-top: var(--sal-border-width-thin) solid var(--sal-border-subtle);
+}
+
+.reveal-modal__fate-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sal-space-2);
+}
+
+.reveal-modal__fate-label {
+  margin: 0;
+  font-family: var(--sal-font-mono);
+  font-size: var(--sal-font-size-xs);
+  letter-spacing: var(--sal-tracking-hud);
+  text-transform: uppercase;
+  color: var(--sal-text-secondary);
+}
+
+.reveal-modal__fate-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--sal-space-2);
+}
+
+.reveal-modal__fate-error {
+  margin: 0;
+  font-size: var(--sal-font-size-sm);
+  color: var(--sal-danger-text);
   line-height: 1.45;
 }
 
