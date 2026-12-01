@@ -96,6 +96,7 @@ describe('App', () => {
     await wrapper.get('[data-testid="mute-toggle"]').trigger('click')
     expect(audioMocks.toggleMute).toHaveBeenCalledTimes(1)
     expect(wrapper.get('[data-testid="mute-toggle"]').attributes('aria-pressed')).toBe('true')
+    await wrapper.get('[data-testid="mute-toggle"]').trigger('click')
 
     // Register 4 players and start game
     await registerPlayer(wrapper, 'Ana', 0)
@@ -296,5 +297,77 @@ describe('App', () => {
     expect(dialog.text()).toContain('Guía de Salem 1692')
     expect(dialog.text()).toContain('Confesión')
     expect(dialog.get('a').attributes('href')).toContain('ultraboardgames.com/salem/game-rules.php')
+  })
+
+  it('plays the welcome once and lets players enable it for one more game', async () => {
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    const store = useGameStore()
+    const wrapper = mount(App, { global: { plugins: [pinia] } })
+    for (let index = 0; index < 4; index++) {
+      const character = SALEM_CHARACTERS[index]
+      if (!character) throw new Error('Missing character')
+      store.addPlayer(`Player ${String(index + 1)}`, character.id)
+    }
+    const toggle = () => wrapper.get('[data-testid="welcome-toggle"]')
+    expect(toggle().attributes('aria-pressed')).toBe('true')
+
+    store.startGame()
+    await nextTick()
+    expect(audioMocks.playCue).toHaveBeenCalledWith('welcome')
+    store.resetGame()
+    await nextTick()
+    expect(toggle().attributes('aria-pressed')).toBe('false')
+
+    await toggle().trigger('click')
+    expect(toggle().attributes('aria-pressed')).toBe('true')
+    wrapper.unmount()
+    const reloaded = mount(App, { global: { plugins: [pinia] } })
+    expect(reloaded.get('[data-testid="welcome-toggle"]').attributes('aria-pressed')).toBe('true')
+    for (let index = 0; index < 4; index++) {
+      const character = SALEM_CHARACTERS[index]
+      if (!character) throw new Error('Missing character')
+      store.addPlayer(`Player ${String(index + 1)}`, character.id)
+    }
+    audioMocks.playCue.mockClear()
+    store.startGame()
+    await nextTick()
+    expect(audioMocks.playCue).toHaveBeenCalledWith('welcome')
+    store.resetGame()
+    await nextTick()
+    expect(reloaded.get('[data-testid="welcome-toggle"]').attributes('aria-pressed')).toBe('false')
+    reloaded.unmount()
+    const restored = mount(App, { global: { plugins: [pinia] } })
+    expect(restored.get('[data-testid="welcome-toggle"]').attributes('aria-pressed')).toBe('false')
+    for (let index = 0; index < 4; index++) {
+      const character = SALEM_CHARACTERS[index]
+      if (!character) throw new Error('Missing character')
+      store.addPlayer(`Player ${String(index + 1)}`, character.id)
+    }
+    audioMocks.playCue.mockClear()
+    store.startGame()
+    await nextTick()
+    expect(audioMocks.playCue).not.toHaveBeenCalledWith('welcome')
+    restored.unmount()
+  })
+
+  it('keeps the welcome enabled if the game starts muted', async () => {
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    const store = useGameStore()
+    const wrapper = mount(App, { global: { plugins: [pinia] } })
+    for (let index = 0; index < 4; index++) {
+      const character = SALEM_CHARACTERS[index]
+      if (!character) throw new Error('Missing character')
+      store.addPlayer(`Player ${String(index + 1)}`, character.id)
+    }
+    await wrapper.get('[data-testid="mute-toggle"]').trigger('click')
+    store.startGame()
+    await nextTick()
+    expect(audioMocks.playCue).not.toHaveBeenCalledWith('welcome')
+    store.resetGame()
+    await nextTick()
+    expect(wrapper.get('[data-testid="welcome-toggle"]').attributes('aria-pressed')).toBe('true')
+    wrapper.unmount()
   })
 })

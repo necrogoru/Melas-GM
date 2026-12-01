@@ -14,6 +14,7 @@ import IsometricSalemBackdrop from '@/components/village/IsometricSalemBackdrop.
 import MiniatureVillage from '@/components/village/MiniatureVillage.vue'
 import VillagerSprite from '@/components/village/VillagerSprite.vue'
 import { SALEM_CHARACTERS } from '@/data/characters'
+import { useWelcomePreference } from '@/composables/game/useWelcomePreference'
 import {
   isMuted,
   playAmbient,
@@ -35,6 +36,7 @@ import { useGameStore } from '@/stores/gameStore'
 import type { CharacterId, GamePhase } from '@/types/game'
 
 const store = useGameStore()
+const { welcomeEnabled } = useWelcomePreference()
 
 const muted = ref(isMuted())
 const wakeLockActive = ref(isWakeLockActive())
@@ -170,7 +172,8 @@ watch(
     if (sfx) {
       playSfx(sfx)
     }
-    if (phase === 'gathering' && previousPhase === 'lobby') {
+    if (phase === 'gathering' && previousPhase === 'lobby' && welcomeEnabled.value && !isMuted()) {
+      welcomeEnabled.value = false
       void playCue('welcome')
     }
   },
@@ -278,6 +281,7 @@ onScopeDispose(() => {
         class="game-master__panel">
         <PlayerRegistration
           v-if="store.phase === 'lobby'"
+          v-model:welcome-enabled="welcomeEnabled"
           :review="isRestartReview" />
 
         <SalCard
