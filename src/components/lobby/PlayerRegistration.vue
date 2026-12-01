@@ -5,6 +5,7 @@ import SalBadge from '@/components/sal-ui/SalBadge.vue'
 import SalButton from '@/components/sal-ui/SalButton.vue'
 import SalCard from '@/components/sal-ui/SalCard.vue'
 import SalInput from '@/components/sal-ui/SalInput.vue'
+import SalToggleButton from '@/components/sal-ui/SalToggleButton.vue'
 import VillagerSprite from '@/components/village/VillagerSprite.vue'
 import { SALEM_CHARACTERS } from '@/data/characters'
 import { MAX_PLAYERS, MIN_PLAYERS, useGameStore } from '@/stores/gameStore'
@@ -12,6 +13,7 @@ import type { CharacterId, SalemCharacter } from '@/types/game'
 
 const store = useGameStore()
 const props = withDefaults(defineProps<{ review?: boolean }>(), { review: false })
+const welcomeEnabled = defineModel<boolean>('welcomeEnabled', { default: true })
 
 const playerName = ref('')
 const selectedCharacterId = ref<CharacterId | null>(null)
@@ -220,6 +222,21 @@ function handleStartGame(): void {
       </p>
 
       <template #footer>
+        <div class="player-registration__welcome">
+          <div>
+            <strong>Mensaje de bienvenida</strong>
+
+            <p class="player-registration__hint">
+              Solo en la próxima partida.
+            </p>
+          </div>
+
+          <SalToggleButton
+            v-model="welcomeEnabled"
+            label="Reproducir mensaje de bienvenida"
+            data-testid="welcome-toggle" />
+        </div>
+
         <SalButton
           data-testid="play-button"
           variant="primary"
@@ -247,6 +264,14 @@ function handleStartGame(): void {
 </template>
 
 <style scoped>
+.player-registration__welcome {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sal-space-4);
+  margin-bottom: var(--sal-space-4);
+}
+
 .player-registration {
   width: 100%;
 }

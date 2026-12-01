@@ -5,6 +5,22 @@ import SalCard from '@/components/sal-ui/SalCard.vue'
 import SalModal from '@/components/sal-ui/SalModal.vue'
 import SalBadge from '@/components/sal-ui/SalBadge.vue'
 import SalInput from '@/components/sal-ui/SalInput.vue'
+import SalToggleButton from '@/components/sal-ui/SalToggleButton.vue'
+
+describe('SalToggleButton', () => {
+  it('exposes its label and pressed state and updates its model', async () => {
+    const wrapper = mount(SalToggleButton, {
+      props: { modelValue: false, label: 'Mensaje de bienvenida' }
+    })
+    const button = wrapper.get('button')
+    expect(button.attributes('aria-label')).toBe('Mensaje de bienvenida')
+    expect(button.attributes('aria-pressed')).toBe('false')
+    await button.trigger('click')
+    expect(wrapper.emitted('update:modelValue')?.[0]).toEqual([true])
+    await wrapper.setProps({ modelValue: true })
+    expect(button.attributes('aria-pressed')).toBe('true')
+  })
+})
 
 describe('SalButton', () => {
   it('renders slot content and applies variant and size classes', () => {

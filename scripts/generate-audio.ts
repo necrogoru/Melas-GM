@@ -19,6 +19,10 @@ interface AmbientCue {
 
 const NARRATION_CUES: NarrationCue[] = [
   {
+    filename: 'welcome.mp3',
+    text: 'Bienvenidos a Salem. Durante El Alba y la noche, las brujas usarán el teléfono para avanzar y elegir a su víctima. Alguacil, tú no debes tocar el teléfono: durante la noche, protege a otro jugador colocando el martillo sobre él.'
+  },
+  {
     filename: 'dawn-village.mp3',
     text: 'Pueblo de Salem, despierten y abran los ojos.'
   },
@@ -61,6 +65,12 @@ const NARRATION_CUES: NarrationCue[] = [
 ]
 
 const AMBIENT_CUES: AmbientCue[] = [
+  {
+    filename: 'music-welcome.mp3',
+    prompt:
+      'Mysterious welcoming instrumental introduction to colonial Salem, soft lute and restrained bowed strings, atmospheric and haunting yet inviting, no voices, loopable',
+    durationSeconds: 22
+  },
   {
     filename: 'music-day.mp3',
     prompt:
