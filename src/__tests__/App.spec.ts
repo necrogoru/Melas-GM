@@ -111,7 +111,8 @@ describe('App', () => {
 
     expect(store.phase).toBe('gathering')
     expect(audioMocks.playSfx).toHaveBeenCalledWith('start')
-    expect(audioMocks.playAmbient).toHaveBeenCalledWith('day')
+    expect(audioMocks.playAmbient).toHaveBeenCalledWith('welcome')
+    expect(audioMocks.playCue).toHaveBeenCalledWith('welcome')
     expect(wakeLockMocks.requestWakeLock).toHaveBeenCalled()
     expect(wrapper.get('[data-testid="wake-lock-indicator"]').text()).toContain('Pantalla activa')
     expect(wrapper.find('[data-testid="game-start-transition"]').exists()).toBe(true)
@@ -136,6 +137,7 @@ describe('App', () => {
     expect(store.phase).toBe('dawn')
     expect(audioMocks.playSfx).toHaveBeenCalledWith('dawn')
     expect(audioMocks.playAmbient).toHaveBeenCalledWith('night')
+    expect(audioMocks.playCue).toHaveBeenCalledWith('dawn-witches')
     expect(wrapper.get('[role="dialog"]').text()).toContain('El Alba · Brujas')
 
     // Single-step Dawn completes into Day

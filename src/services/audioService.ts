@@ -1,4 +1,5 @@
 export type AudioCueId =
+  | 'welcome'
   | 'dawn-witches'
   | 'dawn-village'
   | 'night-witches'
@@ -6,7 +7,7 @@ export type AudioCueId =
   | 'night-confession'
   | 'reveal-night'
 
-export type AmbientTrackId = 'day' | 'night'
+export type AmbientTrackId = 'welcome' | 'day' | 'night'
 
 export type SfxId = 'start' | 'dawn' | 'day' | 'night' | 'reveal'
 
@@ -20,6 +21,7 @@ export const AMBIENT_DUCKED_VOLUME = 0.06
 export const SFX_VOLUME = 0.5
 
 export const AMBIENT_TRACKS: Record<AmbientTrackId, string> = {
+  welcome: '/audio/music-welcome.mp3',
   day: '/audio/music-day.mp3',
   night: '/audio/music-night.mp3'
 }
@@ -33,6 +35,11 @@ export const SFX_TRACKS: Record<SfxId, string> = {
 }
 
 export const AUDIO_CUES: Record<AudioCueId, AudioCueDefinition> = {
+  welcome: {
+    src: '/audio/welcome.mp3',
+    fallbackText:
+      'Bienvenidos a Salem. Durante El Alba y la noche, las brujas usarán el teléfono para avanzar y elegir a su víctima. Alguacil, tú no debes tocar el teléfono: durante la noche, protege a otro jugador colocando el martillo sobre él.'
+  },
   'dawn-village': {
     src: '/audio/dawn-village.mp3',
     fallbackText: 'Pueblo de Salem, despierten y abran los ojos.'

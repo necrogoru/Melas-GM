@@ -330,6 +330,7 @@ describe('audioService', () => {
   })
 
   it.each<AudioCueId>([
+    'welcome',
     'dawn-witches',
     'night-witches',
     'night-constable',
@@ -377,6 +378,18 @@ describe('audioService', () => {
 
     expect(toggleMute()).toBe(false)
     expect(gain?.gain.value).toBe(AMBIENT_BASE_VOLUME)
+  })
+
+  it('interrupts the welcome narration when El Alba begins', () => {
+    void playCue('welcome')
+    const welcome = MockAudio.instances[0]
+    expect(welcome?.paused).toBe(false)
+
+    void playCue('dawn-witches')
+
+    expect(welcome?.paused).toBe(true)
+    expect(MockAudio.instances[1]?.src).toBe('/audio/dawn-witches.mp3')
+    expect(MockAudio.instances[1]?.paused).toBe(false)
   })
 
   it('starts pending ambient playback on pointerdown and keydown unlock', async () => {
@@ -435,6 +448,7 @@ describe('audioService', () => {
 
   it('defines the Town Crier cues with MP3 sources and Spanish fallback text', () => {
     const expectedCueIds: AudioCueId[] = [
+      'welcome',
       'dawn-witches',
       'dawn-village',
       'night-witches',
@@ -516,6 +530,7 @@ describe('audioService', () => {
   it('has generated ambient music and stage SFX MP3 files in public/audio', () => {
     const audioDir = resolve(process.cwd(), 'public/audio')
     const expectedFiles = [
+      'music-welcome.mp3',
       'music-day.mp3',
       'music-night.mp3',
       'sfx-start.mp3',
@@ -533,6 +548,7 @@ describe('audioService', () => {
   it('has generated non-empty narration MP3 files for all active cues in public/audio', () => {
     const audioDir = resolve(process.cwd(), 'public/audio')
     const expectedCueFiles = [
+      'welcome.mp3',
       'dawn-witches.mp3',
       'night-witches.mp3',
       'night-constable.mp3',

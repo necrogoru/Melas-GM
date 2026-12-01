@@ -17,6 +17,7 @@ import { SALEM_CHARACTERS } from '@/data/characters'
 import {
   isMuted,
   playAmbient,
+  playCue,
   playSfx,
   stopAmbient,
   stopNarration,
@@ -91,6 +92,7 @@ function getCharacterName(characterId: CharacterId): string {
 }
 
 function getAmbientTrackForPhase(phase: GamePhase): AmbientTrackId {
+  if (phase === 'gathering') return 'welcome'
   if (
     phase === 'dawn' ||
     phase === 'night-witches' ||
@@ -167,6 +169,9 @@ watch(
     const sfx = getTransitionSfx(previousPhase, phase)
     if (sfx) {
       playSfx(sfx)
+    }
+    if (phase === 'gathering' && previousPhase === 'lobby') {
+      void playCue('welcome')
     }
   },
   { immediate: true }
