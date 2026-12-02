@@ -1,3 +1,8 @@
+<img width="150" height="150" alt="moon" src="https://github.com/user-attachments/assets/e17fdd80-0d90-4a94-87a9-fdad973efd24" /><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 14 14" shape-rendering="crispEdges">
+  <path fill="#e0b86b" d="M 6 1 H 11 V 3 H 9 V 5 H 8 V 9 H 9 V 11 H 11 V 13 H 6 V 12 H 4 V 11 H 3 V 9 H 2 V 5 H 3 V 3 H 4 V 2 H 6 Z" />
+</svg>
+
+
 # Salem 1692 · Game Master
 
 A mobile-first, gamified **Game Master** web application for running tabletop **Salem 1692** sessions from a single phone placed in the center of the table.
