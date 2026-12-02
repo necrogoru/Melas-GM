@@ -193,9 +193,10 @@ onScopeDispose(() => {
   <section class="game-master">
     <header class="game-master__header">
       <div class="game-master__brand">
-        <span
-          class="game-master__brand-dot"
-          aria-hidden="true" />
+        <img
+          class="game-master__brand-moon"
+          :src="'/moon.svg'"
+          alt="">
 
         <h1 class="game-master__title">
           Salem 1692
@@ -488,12 +489,9 @@ onScopeDispose(() => {
   flex-wrap: wrap;
 }
 
-.game-master__brand-dot {
-  width: var(--sal-space-2);
-  height: var(--sal-space-2);
-  background-color: var(--sal-accent-primary);
-  border: var(--sal-border-width-thin) solid var(--sal-border-focus);
-  border-radius: var(--sal-radius-pixel);
+.game-master__brand-moon {
+  width: var(--sal-space-4);
+  height: var(--sal-space-4);
   flex-shrink: 0;
 }
 

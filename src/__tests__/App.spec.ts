@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { readFileSync } from 'node:fs'
 import { createPinia, setActivePinia } from 'pinia'
 import { mount, type VueWrapper } from '@vue/test-utils'
 import { nextTick } from 'vue'
@@ -73,6 +74,20 @@ describe('App', () => {
 
   afterEach(() => {
     vi.useRealTimers()
+  })
+
+  it('uses the same decorative moon in the header and favicon', () => {
+    const pinia = createPinia()
+    const wrapper = mount(App, { global: { plugins: [pinia] } })
+    const moon = wrapper.get('header img')
+    const page = new DOMParser().parseFromString(readFileSync('index.html', 'utf8'), 'text/html')
+    const favicon = page.querySelector<HTMLLinkElement>('link[rel="icon"]')
+
+    expect(moon.attributes('src')).toBe('/moon.svg')
+    expect(moon.attributes('alt')).toBe('')
+    expect(favicon?.getAttribute('href')).toBe(moon.attributes('src'))
+    expect(readFileSync('public/moon.svg', 'utf8')).toContain('viewBox="0 0 14 14"')
+    wrapper.unmount()
   })
 
   it('mounts the GameMasterView and runs end-to-end Crier flow from lobby through day and night', async () => {
