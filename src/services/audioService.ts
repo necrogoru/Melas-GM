@@ -76,9 +76,26 @@ let currentAmbientTrack: AmbientTrackId | null = null
 let ambientContext: AudioContext | null = null
 let ambientGain: GainNode | null = null
 let ambientSource: AudioBufferSourceNode | null = null
+let ambientFade: GainNode | null = null
 let pendingAmbientBuffer: AudioBuffer | null = null
 let ambientLoadGeneration = 0
-const ambientBufferCache = new Map<AmbientTrackId, AudioBuffer>()
+const ambientBufferCache = new Map<string, AudioBuffer>()
+const DAY_TRACKS = [
+  AMBIENT_TRACKS.day,
+  ...['2', '3', '4', '5'].map((number) => `/audio/music-day-${number}.m4a`)
+]
+const DAY_FADE_SECONDS = 2
+const DAY_LOAD_TIMEOUT_MS = 10000
+let dayQueue: string[] = []
+let lastDayTrack: string | null = null
+let dayFade = 1
+let scheduledDaySource: AudioBufferSourceNode | null = null
+let scheduledDayFade: GainNode | null = null
+const ambientEndListeners = new Map<AudioBufferSourceNode, EventListener>()
+let fallbackTimer: ReturnType<typeof setInterval> | null = null
+let fallbackFailures = 0
+let fallbackExhausted = false
+let dayLoadTimer: ReturnType<typeof setTimeout> | null = null
 let activeNarrationAudio: HTMLAudioElement | null = null
 let muted = false
 let narrating = false
@@ -114,9 +131,11 @@ function attemptAmbientPlay(audio: HTMLAudioElement): void {
         detachUnlockListeners()
       }
     },
-    () => {
+    (error: unknown) => {
       if (activeAmbientAudio === audio) {
-        attachUnlockListeners()
+        if (error instanceof Error && error.name === 'NotAllowedError') attachUnlockListeners()
+        else if (currentAmbientTrack === 'day') recoverFallback(audio)
+        else attachUnlockListeners()
       }
     }
   )
@@ -136,32 +155,206 @@ function ensureAmbientContext(): AudioContext | null {
   return ambientContext
 }
 
-async function loadAmbientBuffer(context: AudioContext, track: AmbientTrackId): Promise<AudioBuffer> {
-  const cached = ambientBufferCache.get(track)
+function nextDayTrack(): string {
+  if (!dayQueue.length) {
+    dayQueue = [...DAY_TRACKS]
+    for (let index = dayQueue.length - 1; index > 0; index--) {
+      const other = Math.floor(Math.random() * (index + 1))
+      const current = dayQueue[index]
+      const selected = dayQueue[other]
+      if (current === undefined || selected === undefined) throw new Error('Invalid day playlist')
+      ;[dayQueue[index], dayQueue[other]] = [selected, current]
+    }
+    if (dayQueue[0] === lastDayTrack) {
+      const first = dayQueue[0]
+      const second = dayQueue[1]
+      if (second === undefined) throw new Error('Invalid day playlist')
+      ;[dayQueue[0], dayQueue[1]] = [second, first]
+    }
+  }
+  const track = dayQueue.shift()
+  if (track === undefined) throw new Error('Empty day playlist')
+  lastDayTrack = track
+  return track
+}
+
+async function loadAmbientBuffer(context: AudioContext, src: string): Promise<AudioBuffer> {
+  const generation = ambientLoadGeneration
+  const cached = ambientBufferCache.get(src)
   if (cached) return cached
-  const response = await fetch(AMBIENT_TRACKS[track])
-  if (!response.ok) throw new Error(`Ambient track request failed: ${AMBIENT_TRACKS[track]}`)
+  const response = await fetch(src)
+  if (!response.ok) throw new Error(`Ambient track request failed: ${src}`)
   const buffer = await context.decodeAudioData(await response.arrayBuffer())
-  ambientBufferCache.set(track, buffer)
+  if (DAY_TRACKS.includes(src) && generation !== ambientLoadGeneration) return buffer
+  if (DAY_TRACKS.includes(src)) {
+    for (const key of ambientBufferCache.keys()) {
+      if (DAY_TRACKS.includes(key) && key !== src) ambientBufferCache.delete(key)
+    }
+  }
+  ambientBufferCache.set(src, buffer)
   return buffer
 }
 
-function startAmbientSource(buffer: AudioBuffer): void {
+function removeAmbientEndListener(source: AudioBufferSourceNode): void {
+  const listener = ambientEndListeners.get(source)
+  if (!listener) return
+  source.removeEventListener('ended', listener)
+  ambientEndListeners.delete(source)
+}
+
+function setAmbientEndListener(source: AudioBufferSourceNode, listener: EventListener): void {
+  removeAmbientEndListener(source)
+  ambientEndListeners.set(source, listener)
+  source.addEventListener('ended', listener)
+}
+
+function startAmbientSource(
+  buffer: AudioBuffer,
+  startAt = 0,
+  existing?: { source: AudioBufferSourceNode; fade: GainNode }
+): (() => void) | undefined {
   if (!ambientContext || !ambientGain) return
-  const source = ambientContext.createBufferSource()
-  source.buffer = buffer
-  // Sample-accurate loop: HTMLAudio.loop re-primes the MP3 decoder at the seam on mobile.
-  source.loop = true
-  source.connect(ambientGain)
-  source.start(0)
+  const source = existing?.source ?? ambientContext.createBufferSource()
+  if (!existing) {
+    source.buffer = buffer
+    source.loop = currentAmbientTrack !== 'day'
+  }
+  if (currentAmbientTrack === 'day') {
+    const fade = existing?.fade ?? ambientContext.createGain()
+    ambientFade = fade
+    const now = existing ? startAt : Math.max(ambientContext.currentTime, startAt)
+    const duration = buffer.duration
+    const fadeDuration = Math.min(DAY_FADE_SECONDS, duration / 2)
+    if (!existing) {
+      fade.gain.setValueAtTime(0, now)
+      fade.gain.linearRampToValueAtTime(1, now + fadeDuration)
+      fade.gain.setValueAtTime(1, now + duration - fadeDuration)
+      fade.gain.linearRampToValueAtTime(0, now + duration)
+      source.connect(fade)
+      fade.connect(ambientGain)
+    }
+    const next = nextDayTrack()
+    const generation = ambientLoadGeneration
+    let nextStart = now + duration
+    const nextBuffer = loadAmbientBuffer(ambientContext, next)
+    const finishSource = (): (() => void) | undefined => {
+      removeAmbientEndListener(source)
+      fade.disconnect()
+      source.disconnect()
+      if (ambientFade === fade) ambientFade = null
+      if (generation !== ambientLoadGeneration || ambientSource !== source) return
+      ambientSource = null
+      if (!scheduledDaySource) {
+        playDayBuffer(next, generation, nextBuffer, true)
+        return
+      }
+      const scheduled = scheduledDaySource
+      const scheduledFade = scheduledDayFade
+      scheduledDaySource = null
+      scheduledDayFade = null
+      removeAmbientEndListener(scheduled)
+      if (scheduledFade && scheduled.buffer) return startAmbientSource(scheduled.buffer, nextStart, { source: scheduled, fade: scheduledFade })
+      return undefined
+    }
+    const onEnded = () => {
+      finishSource()
+    }
+    setAmbientEndListener(source, onEnded)
+    void nextBuffer.then((loaded) => {
+      if (generation !== ambientLoadGeneration || ambientSource !== source || !ambientContext || !ambientGain) return
+      const scheduled = ambientContext.createBufferSource()
+      const nextFade = ambientContext.createGain()
+      const start = Math.max(now + duration, ambientContext.currentTime)
+      nextStart = start
+      const fadeLength = Math.min(DAY_FADE_SECONDS, loaded.duration / 2)
+      scheduled.buffer = loaded
+      nextFade.gain.setValueAtTime(0, start)
+      nextFade.gain.linearRampToValueAtTime(1, start + fadeLength)
+      nextFade.gain.setValueAtTime(1, start + loaded.duration - fadeLength)
+      nextFade.gain.linearRampToValueAtTime(0, start + loaded.duration)
+      scheduled.connect(nextFade)
+      nextFade.connect(ambientGain)
+      scheduledDaySource = scheduled
+      scheduledDayFade = nextFade
+      setAmbientEndListener(scheduled, () => {
+        const finishScheduled = finishSource()
+        finishScheduled?.()
+      })
+      scheduled.start(start)
+    }, () => undefined)
+    if (!existing) source.start(startAt)
+    ambientSource = source
+    return onEnded
+  } else {
+    source.connect(ambientGain)
+  }
+  if (!existing) source.start(startAt)
   ambientSource = source
+  return undefined
+}
+
+function playDayBuffer(src: string, generation: number, buffer: Promise<AudioBuffer>, timeout = false): void {
+  if (timeout) {
+    dayLoadTimer = setTimeout(() => {
+      dayLoadTimer = null
+      if (generation !== ambientLoadGeneration) return
+      ambientLoadGeneration++
+      playAmbientFallback('day', src)
+    }, DAY_LOAD_TIMEOUT_MS)
+  }
+  void buffer.then(
+    (loaded) => {
+      if (generation !== ambientLoadGeneration) return
+      if (dayLoadTimer) clearTimeout(dayLoadTimer)
+      dayLoadTimer = null
+      if (ambientContext?.state === 'running') {
+        startAmbientSource(loaded)
+        detachUnlockListeners()
+      } else {
+        pendingAmbientBuffer = loaded
+        attachUnlockListeners()
+        tryStartPendingAmbient()
+      }
+    },
+    () => {
+      if (generation !== ambientLoadGeneration) return
+      if (dayLoadTimer) clearTimeout(dayLoadTimer)
+      dayLoadTimer = null
+      playAmbientFallback('day', src)
+    }
+  )
 }
 
 function stopAmbientSource(): void {
+  if (scheduledDaySource) {
+    removeAmbientEndListener(scheduledDaySource)
+    scheduledDaySource.stop()
+    scheduledDaySource.disconnect()
+    scheduledDayFade?.disconnect()
+    scheduledDaySource = null
+    scheduledDayFade = null
+  }
   if (!ambientSource) return
+  removeAmbientEndListener(ambientSource)
   ambientSource.stop()
   ambientSource.disconnect()
   ambientSource = null
+  ambientFade?.disconnect()
+  ambientFade = null
+}
+
+function recoverFallback(audio: HTMLAudioElement): void {
+  if (activeAmbientAudio !== audio) return
+  audio.pause()
+  activeAmbientAudio = null
+  if (fallbackTimer) clearInterval(fallbackTimer)
+  fallbackTimer = null
+  fallbackFailures++
+  if (fallbackFailures < DAY_TRACKS.length) playAmbientFallback('day', nextDayTrack())
+  else {
+    fallbackExhausted = true
+    attachUnlockListeners()
+  }
 }
 
 function tryStartPendingAmbient(): void {
@@ -180,11 +373,33 @@ function tryStartPendingAmbient(): void {
   void context.resume().then(startPending, () => undefined)
 }
 
-function playAmbientFallback(track: AmbientTrackId): void {
+function playAmbientFallback(track: AmbientTrackId, src = AMBIENT_TRACKS[track]): void {
   if (typeof Audio === 'undefined') return
-  const audio = new Audio(AMBIENT_TRACKS[track])
-  audio.loop = true
+  const audio = new Audio(src)
+  audio.loop = track !== 'day'
   activeAmbientAudio = audio
+  dayFade = track === 'day' ? 0 : 1
+  if (track === 'day') {
+    const updateFade = () => {
+      if (activeAmbientAudio !== audio) return
+      const duration = audio.duration
+      dayFade = Math.max(0, Math.min(1, audio.currentTime / DAY_FADE_SECONDS,
+        Number.isFinite(duration) ? (duration - audio.currentTime) / DAY_FADE_SECONDS : 1))
+      syncAmbientVolume()
+    }
+    audio.addEventListener('timeupdate', updateFade)
+    fallbackTimer = setInterval(updateFade, 50)
+    audio.addEventListener('error', () => {
+      recoverFallback(audio)
+    })
+    audio.addEventListener('ended', () => {
+      if (activeAmbientAudio !== audio) return
+      if (fallbackTimer) clearInterval(fallbackTimer)
+      fallbackTimer = null
+      fallbackFailures = 0
+      playAmbientFallback('day', nextDayTrack())
+    })
+  }
   syncAmbientVolume()
   attemptAmbientPlay(audio)
 }
@@ -199,7 +414,7 @@ function syncAmbientVolume(): void {
     ambientGain.gain.value = getAmbientVolume()
   }
   if (activeAmbientAudio) {
-    activeAmbientAudio.volume = getAmbientVolume()
+    activeAmbientAudio.volume = getAmbientVolume() * (currentAmbientTrack === 'day' ? dayFade : 1)
   }
 }
 
@@ -334,6 +549,13 @@ export function playSfx(id: SfxId): void {
 export function unlockAudio(): void {
   if (muted || !currentAmbientTrack) return
 
+  if (fallbackExhausted) {
+    fallbackExhausted = false
+    fallbackFailures = 0
+    playAmbientFallback('day', nextDayTrack())
+    return
+  }
+
   if (activeAmbientAudio) {
     if (activeAmbientAudio.paused) {
       syncAmbientVolume()
@@ -358,14 +580,19 @@ export function playAmbient(track: AmbientTrackId): void {
   currentAmbientTrack = track
 
   const context = ensureAmbientContext()
+  const src = track === 'day' ? nextDayTrack() : AMBIENT_TRACKS[track]
   if (!context) {
-    playAmbientFallback(track)
+    playAmbientFallback(track, src)
     return
   }
 
   syncAmbientVolume()
   const generation = ambientLoadGeneration
-  void loadAmbientBuffer(context, track).then(
+  if (track === 'day') {
+    playDayBuffer(src, generation, loadAmbientBuffer(context, src), true)
+    return
+  }
+  void loadAmbientBuffer(context, src).then(
     (buffer) => {
       if (generation !== ambientLoadGeneration) return
       if (context.state === 'running') {
@@ -386,9 +613,18 @@ export function playAmbient(track: AmbientTrackId): void {
 
 export function stopAmbient(): void {
   ambientLoadGeneration += 1
+  if (dayLoadTimer) clearTimeout(dayLoadTimer)
+  dayLoadTimer = null
+  for (const track of DAY_TRACKS) ambientBufferCache.delete(track)
   detachUnlockListeners()
   stopAmbientSource()
   pendingAmbientBuffer = null
+  if (fallbackTimer) clearInterval(fallbackTimer)
+  fallbackTimer = null
+  fallbackFailures = 0
+  fallbackExhausted = false
+  dayQueue = []
+  lastDayTrack = null
   if (activeAmbientAudio) {
     activeAmbientAudio.pause()
     activeAmbientAudio.currentTime = 0
