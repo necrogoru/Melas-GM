@@ -14,6 +14,7 @@ import IsometricSalemBackdrop from '@/components/village/IsometricSalemBackdrop.
 import MiniatureVillage from '@/components/village/MiniatureVillage.vue'
 import VillagerSprite from '@/components/village/VillagerSprite.vue'
 import { SALEM_CHARACTERS } from '@/data/characters'
+import { useFullscreen } from '@/composables/game/useFullscreen'
 import { useWelcomePreference } from '@/composables/game/useWelcomePreference'
 import {
   isMuted,
@@ -37,6 +38,11 @@ import type { CharacterId, GamePhase } from '@/types/game'
 
 const store = useGameStore()
 const { welcomeEnabled } = useWelcomePreference()
+const {
+  isFullscreen,
+  isSupported: fullscreenSupported,
+  toggleFullscreen
+} = useFullscreen()
 
 const muted = ref(isMuted())
 const wakeLockActive = ref(isWakeLockActive())
@@ -231,6 +237,72 @@ onScopeDispose(() => {
           data-testid="mute-toggle"
           @click="handleToggleMute">
           {{ muted ? 'Silenciado' : 'Audio activo' }}
+        </SalButton>
+
+        <SalButton
+          v-if="fullscreenSupported"
+          variant="ghost"
+          size="sm"
+          :aria-pressed="isFullscreen"
+          :aria-label="isFullscreen ? 'Salir de pantalla completa' : 'Pantalla completa'"
+          :title="isFullscreen ? 'Salir de pantalla completa' : 'Pantalla completa'"
+          data-testid="fullscreen-toggle"
+          @click="toggleFullscreen">
+          <svg
+            v-if="isFullscreen"
+            width="16"
+            height="16"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true">
+            <polyline points="4 14 10 14 10 20" />
+
+            <polyline points="20 10 14 10 14 4" />
+
+            <line
+              x1="14"
+              y1="10"
+              x2="21"
+              y2="3" />
+
+            <line
+              x1="3"
+              y1="21"
+              x2="10"
+              y2="14" />
+          </svg>
+
+          <svg
+            v-else
+            width="16"
+            height="16"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true">
+            <polyline points="15 3 21 3 21 9" />
+
+            <polyline points="9 21 3 21 3 15" />
+
+            <line
+              x1="21"
+              y1="3"
+              x2="14"
+              y2="10" />
+
+            <line
+              x1="3"
+              y1="21"
+              x2="10"
+              y2="14" />
+          </svg>
         </SalButton>
 
         <SalButton

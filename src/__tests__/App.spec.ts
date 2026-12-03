@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { createPinia, setActivePinia } from 'pinia'
-import { mount, type VueWrapper } from '@vue/test-utils'
+import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { nextTick } from 'vue'
 import App from '@/App.vue'
 import { SALEM_CHARACTERS } from '@/data/characters'
@@ -384,5 +384,81 @@ describe('App', () => {
     await nextTick()
     expect(wrapper.get('[data-testid="welcome-toggle"]').attributes('aria-pressed')).toBe('true')
     wrapper.unmount()
+  })
+
+  it('toggles fullscreen from the header button and syncs with fullscreenchange', async () => {
+    let activeElement: Element | null = null
+    const requestFullscreen = vi.fn<() => Promise<void>>(() => {
+      activeElement = document.documentElement
+      document.dispatchEvent(new Event('fullscreenchange'))
+      return Promise.resolve()
+    })
+    const exitFullscreenMock = vi.fn<() => Promise<void>>(() => {
+      activeElement = null
+      document.dispatchEvent(new Event('fullscreenchange'))
+      return Promise.resolve()
+    })
+
+    Object.defineProperty(document, 'fullscreenEnabled', { configurable: true, value: true })
+    Object.defineProperty(document, 'fullscreenElement', {
+      configurable: true,
+      get: () => activeElement
+    })
+    Object.defineProperty(document.documentElement, 'requestFullscreen', {
+      configurable: true,
+      value: requestFullscreen
+    })
+    Object.defineProperty(document, 'exitFullscreen', {
+      configurable: true,
+      value: exitFullscreenMock
+    })
+
+    try {
+      const pinia = createPinia()
+      setActivePinia(pinia)
+      const wrapper = mount(App, { global: { plugins: [pinia] } })
+      const button = () => wrapper.get('[data-testid="fullscreen-toggle"]')
+
+      expect(button().attributes('aria-pressed')).toBe('false')
+      expect(button().attributes('aria-label')).toBe('Pantalla completa')
+
+      await button().trigger('click')
+      await flushPromises()
+      expect(requestFullscreen).toHaveBeenCalledTimes(1)
+      expect(button().attributes('aria-pressed')).toBe('true')
+      expect(button().attributes('aria-label')).toBe('Salir de pantalla completa')
+
+      await button().trigger('click')
+      await flushPromises()
+      expect(exitFullscreenMock).toHaveBeenCalledTimes(1)
+      expect(button().attributes('aria-pressed')).toBe('false')
+      expect(button().attributes('aria-label')).toBe('Pantalla completa')
+
+      activeElement = document.documentElement
+      document.dispatchEvent(new Event('fullscreenchange'))
+      await nextTick()
+      expect(button().attributes('aria-pressed')).toBe('true')
+
+      wrapper.unmount()
+    } finally {
+      Reflect.deleteProperty(document, 'fullscreenEnabled')
+      Reflect.deleteProperty(document, 'fullscreenElement')
+      Reflect.deleteProperty(document.documentElement, 'requestFullscreen')
+      Reflect.deleteProperty(document, 'exitFullscreen')
+    }
+  })
+
+  it('hides the fullscreen button when the Fullscreen API is unsupported', () => {
+    Object.defineProperty(document, 'fullscreenEnabled', { configurable: true, value: false })
+
+    try {
+      const pinia = createPinia()
+      setActivePinia(pinia)
+      const wrapper = mount(App, { global: { plugins: [pinia] } })
+      expect(wrapper.find('[data-testid="fullscreen-toggle"]').exists()).toBe(false)
+      wrapper.unmount()
+    } finally {
+      Reflect.deleteProperty(document, 'fullscreenEnabled')
+    }
   })
 })
