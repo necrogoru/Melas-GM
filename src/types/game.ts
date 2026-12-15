@@ -20,6 +20,8 @@ export interface SalemCharacter {
   accentColor: string
 }
 
+export type VictoryPhase = 'victory-villagers' | 'victory-witches'
+
 export type GamePhase =
   | 'lobby'
   | 'gathering'
@@ -29,6 +31,7 @@ export type GamePhase =
   | 'night-constable'
   | 'night-confession'
   | 'reveal'
+  | VictoryPhase
 
 export interface Player {
   id: string

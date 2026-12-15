@@ -12,10 +12,13 @@ import SalModal from '@/components/sal-ui/SalModal.vue'
 import GameStartTransition from '@/components/village/GameStartTransition.vue'
 import IsometricSalemBackdrop from '@/components/village/IsometricSalemBackdrop.vue'
 import MiniatureVillage from '@/components/village/MiniatureVillage.vue'
+import VictoryDialog from '@/components/village/VictoryDialog.vue'
+import VictoryResult from '@/components/village/VictoryResult.vue'
 import VillagerSprite from '@/components/village/VillagerSprite.vue'
 import { SALEM_CHARACTERS } from '@/data/characters'
 import { useFullscreen } from '@/composables/game/useFullscreen'
 import { useWelcomePreference } from '@/composables/game/useWelcomePreference'
+import { useWitchLaughter } from '@/composables/game/useWitchLaughter'
 import {
   isMuted,
   playAmbient,
@@ -45,6 +48,7 @@ const {
 } = useFullscreen()
 
 const muted = ref(isMuted())
+useWitchLaughter(muted)
 const wakeLockActive = ref(isWakeLockActive())
 const wakeLockSupported = isWakeLockSupported()
 
@@ -52,9 +56,14 @@ const isRulesOpen = ref(false)
 const isStartTransitionOpen = ref(false)
 const isRestartOpen = ref(false)
 const isRestartReview = ref(false)
+const isVictoryOpen = ref(false)
 const panel = ref<HTMLElement | null>(null)
 
 const isActiveGameplay = computed(() => store.phase !== 'lobby')
+
+const victory = computed(() =>
+  store.phase === 'victory-villagers' || store.phase === 'victory-witches' ? store.phase : null
+)
 
 const phaseLabel = computed(() => {
   const map: Record<GamePhase, string> = {
@@ -65,7 +74,9 @@ const phaseLabel = computed(() => {
     'night-witches': `Noche ${String(store.nightNumber)}`,
     'night-constable': `Noche ${String(store.nightNumber)}`,
     'night-confession': `Noche ${String(store.nightNumber)}`,
-    reveal: `Amanecer · Noche ${String(store.nightNumber)}`
+    reveal: `Amanecer · Noche ${String(store.nightNumber)}`,
+    'victory-villagers': 'Fin de partida',
+    'victory-witches': 'Fin de partida'
   }
   return map[store.phase]
 })
@@ -76,11 +87,13 @@ const phaseTone = computed<'neutral' | 'accent' | 'danger' | 'success' | 'warnin
     case 'dawn':
       return 'warning'
     case 'day':
+    case 'victory-villagers':
       return 'accent'
     case 'night-witches':
     case 'night-constable':
     case 'night-confession':
     case 'reveal':
+    case 'victory-witches':
       return 'danger'
     default:
       return 'neutral'
@@ -106,7 +119,8 @@ function getAmbientTrackForPhase(phase: GamePhase): AmbientTrackId {
     phase === 'night-witches' ||
     phase === 'night-constable' ||
     phase === 'night-confession' ||
-    phase === 'reveal'
+    phase === 'reveal' ||
+    phase === 'victory-witches'
   ) {
     return 'night'
   }
@@ -150,6 +164,10 @@ async function handleRestart(keepPlayers: boolean): Promise<void> {
   if (keepPlayers) store.restartWithPlayers()
   else store.resetGame()
   void releaseWakeLock().then(syncWakeLockState)
+  await focusPanelHeading()
+}
+
+async function focusPanelHeading(): Promise<void> {
   await nextTick()
   panel.value?.querySelector<HTMLElement>('h2')?.focus()
 }
@@ -446,6 +464,15 @@ onScopeDispose(() => {
               @click="handleStartNight">
               Llegó la noche
             </SalButton>
+
+            <SalButton
+              variant="secondary"
+              size="lg"
+              block
+              data-testid="declare-victory-button"
+              @click="isVictoryOpen = true">
+              Declarar victoria
+            </SalButton>
           </div>
 
           <template #footer>
@@ -458,6 +485,11 @@ onScopeDispose(() => {
             </SalButton>
           </template>
         </SalCard>
+
+        <VictoryResult
+          v-else-if="victory"
+          :outcome="victory"
+          @restart="isRestartOpen = true" />
 
         <SalCard
           v-else
@@ -512,6 +544,10 @@ onScopeDispose(() => {
         </div>
       </template>
     </SalModal>
+
+    <VictoryDialog
+      v-model:open="isVictoryOpen"
+      @declared="focusPanelHeading" />
 
     <DawnSetupModal />
 

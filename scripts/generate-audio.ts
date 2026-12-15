@@ -2,13 +2,27 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 
 const DEFAULT_VOICE_ID = 'OLmSqlYzB06EIKJRy5b0'
+const WITCH_VOICE_ID = 'aYQAm4rWuigkeuRA5i92'
 const TTS_MODEL_ID = 'eleven_multilingual_v2'
 const ELEVENLABS_BASE_URL = 'https://api.elevenlabs.io/v1'
 const OUTPUT_DIR = resolve(process.cwd(), 'public/audio')
 
+interface VoiceSettings {
+  stability: number
+  similarity_boost: number
+  style?: number
+}
+
 interface NarrationCue {
   filename: string
   text: string
+  voiceId?: string
+  voiceSettings?: VoiceSettings
+}
+
+const STORYTELLER_SETTINGS: VoiceSettings = {
+  stability: 0.55,
+  similarity_boost: 0.75
 }
 
 interface AmbientCue {
@@ -61,6 +75,20 @@ const NARRATION_CUES: NarrationCue[] = [
   {
     filename: 'reveal-saved.mp3',
     text: 'El alba trae alivio a Salem. El martillo del Alguacil protegió al pueblo y nadie murió esta noche.'
+  },
+  {
+    filename: 'reveal-witch-history.mp3',
+    text: 'Antes de tus tres últimas palabras, revela si en algún momento de la partida fuiste bruja.'
+  },
+  {
+    filename: 'victory-villagers.mp3',
+    text: '¡Gana el pueblo! Salem se ha librado de las brujas.'
+  },
+  {
+    filename: 'victory-witches.mp3',
+    text: '¡Ganan las brujas! ¡Ay, si vieran sus caras! ¡Salem es nuestra!',
+    voiceId: WITCH_VOICE_ID,
+    voiceSettings: { stability: 0.35, similarity_boost: 0.85, style: 0.55 }
   }
 ]
 
@@ -115,6 +143,12 @@ const SFX_CUES: AmbientCue[] = [
     prompt:
       'tense dramatic orchestral timpani roll and low brass sting, solemn courtroom reveal',
     durationSeconds: 2.5
+  },
+  {
+    filename: 'sfx-witch-laugh.mp3',
+    prompt:
+      'One sinister witch laughing in the dark. A low breathy chuckle swells into a chilling, raspy, triumphant cackle, then trails away in a hollow echo. Slow and menacing, never playful. Isolated voice, no words, no music.',
+    durationSeconds: 5
   }
 ]
 
@@ -169,10 +203,7 @@ async function generateTts(apiKey: string, voiceId: string, cue: NarrationCue): 
     body: JSON.stringify({
       text: cue.text,
       model_id: TTS_MODEL_ID,
-      voice_settings: {
-        stability: 0.55,
-        similarity_boost: 0.75
-      }
+      voice_settings: cue.voiceSettings ?? STORYTELLER_SETTINGS
     })
   })
 
@@ -238,7 +269,7 @@ async function main(): Promise<void> {
     }
 
     console.log(`Generating narration ${cue.filename}...`)
-    const bytes = await generateTts(apiKey, voiceId, cue)
+    const bytes = await generateTts(apiKey, cue.voiceId ?? voiceId, cue)
     writeFileSync(targetPath, bytes)
   }
 

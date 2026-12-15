@@ -6,7 +6,8 @@ import type {
   CharacterId,
   GamePhase,
   NightTargetFate,
-  Player
+  Player,
+  VictoryPhase
 } from '@/types/game'
 
 export const MIN_PLAYERS = 4
@@ -29,7 +30,9 @@ const VALID_PHASES: readonly GamePhase[] = [
   'night-witches',
   'night-constable',
   'night-confession',
-  'reveal'
+  'reveal',
+  'victory-villagers',
+  'victory-witches'
 ]
 
 const NEXT_NIGHT_PHASE: Partial<Record<GamePhase, GamePhase>> = {
@@ -340,6 +343,15 @@ export const useGameStore = defineStore('gameStore', () => {
     return { ok: true }
   }
 
+  function declareVictory(outcome: VictoryPhase): ActionResult {
+    if (phase.value !== 'day') {
+      return { ok: false, error: 'Solo puedes declarar la victoria durante el día.' }
+    }
+
+    phase.value = outcome
+    return { ok: true }
+  }
+
   function resetGame(): void {
     skipPersist = true
     try {
@@ -395,6 +407,7 @@ export const useGameStore = defineStore('gameStore', () => {
     advanceNightStep,
     setNightTargetFate,
     proceedToDay,
+    declareVictory,
     resetGame,
     restartWithPlayers
   }

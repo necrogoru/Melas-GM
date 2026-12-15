@@ -60,12 +60,21 @@ function stopAudio(): void {
 }
 
 function handleMarkFate(fate: NightTargetFate): void {
+  const previousFate = gameStore.nightTargetFate
   const result = gameStore.setNightTargetFate(fate)
   if (!result.ok) {
     fateError.value = result.error ?? null
     return
   }
   fateError.value = null
+  if (fate === previousFate) return
+
+  if (fate === 'died') {
+    void playRevealCue('reveal-witch-history')
+  } else if (activeCue.value === 'reveal-witch-history') {
+    stopAudio()
+    activeCue.value = 'reveal-night'
+  }
 }
 
 function handleContinue(): void {
@@ -86,6 +95,13 @@ watch(
   (phase, previousPhase) => {
     fateError.value = null
     if (phase === 'reveal') {
+      // No previous phase means a reload: a death already decided is never announced again
+      const isRestoredDeath =
+        previousPhase === undefined && targetPlayer.value && gameStore.nightTargetFate === 'died'
+      if (isRestoredDeath) {
+        activeCue.value = 'reveal-witch-history'
+        return
+      }
       void playRevealCue('reveal-night')
       return
     }

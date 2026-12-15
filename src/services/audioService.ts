@@ -6,10 +6,13 @@ export type AudioCueId =
   | 'night-constable'
   | 'night-confession'
   | 'reveal-night'
+  | 'reveal-witch-history'
+  | 'victory-villagers'
+  | 'victory-witches'
 
 export type AmbientTrackId = 'welcome' | 'day' | 'night'
 
-export type SfxId = 'start' | 'dawn' | 'day' | 'night' | 'reveal'
+export type SfxId = 'start' | 'dawn' | 'day' | 'night' | 'reveal' | 'witch-laugh'
 
 interface AudioCueDefinition {
   src: string
@@ -31,7 +34,8 @@ export const SFX_TRACKS: Record<SfxId, string> = {
   dawn: '/audio/sfx-dawn.mp3',
   day: '/audio/sfx-day.mp3',
   night: '/audio/sfx-night.mp3',
-  reveal: '/audio/sfx-reveal.mp3'
+  reveal: '/audio/sfx-reveal.mp3',
+  'witch-laugh': '/audio/sfx-witch-laugh.mp3'
 }
 
 export const AUDIO_CUES: Record<AudioCueId, AudioCueDefinition> = {
@@ -68,6 +72,19 @@ export const AUDIO_CUES: Record<AudioCueId, AudioCueDefinition> = {
     src: '/audio/reveal-night.mp3',
     fallbackText:
       'Es momento de revelar a la víctima elegida esta noche. Comprueben si fue salvada por el martillo, una confesión o el asilo; si muere, pronuncia sus tres últimas palabras.'
+  },
+  'reveal-witch-history': {
+    src: '/audio/reveal-witch-history.mp3',
+    fallbackText:
+      'Antes de tus tres últimas palabras, revela si en algún momento de la partida fuiste bruja.'
+  },
+  'victory-villagers': {
+    src: '/audio/victory-villagers.mp3',
+    fallbackText: '¡Gana el pueblo! Salem se ha librado de las brujas.'
+  },
+  'victory-witches': {
+    src: '/audio/victory-witches.mp3',
+    fallbackText: '¡Ganan las brujas! ¡Ay, si vieran sus caras! ¡Salem es nuestra!'
   }
 }
 
@@ -538,12 +555,15 @@ export function stopNarration(): void {
   syncAmbientVolume()
 }
 
-export function playSfx(id: SfxId): void {
+export function playSfx(id: SfxId): (() => void) | undefined {
   if (isMuted() || typeof Audio === 'undefined') return
 
   const audio = new Audio(SFX_TRACKS[id])
   audio.volume = SFX_VOLUME
   void audio.play().catch(() => undefined)
+  return () => {
+    audio.pause()
+  }
 }
 
 export function unlockAudio(): void {
