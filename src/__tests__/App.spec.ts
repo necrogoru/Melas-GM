@@ -53,7 +53,6 @@ async function registerPlayer(
   }
 
   await wrapper.get('input').setValue(name)
-  await wrapper.get('[data-testid="open-character-picker"]').trigger('click')
   await wrapper.get(`[data-character-option="${character.id}"]`).trigger('click')
   await wrapper.get('form').trigger('submit')
 }
@@ -1102,7 +1101,7 @@ describe('App', () => {
     wrapper.unmount()
   })
 
-  it('keeps keyboard focus inside blocking dialogs across character picker, dawn, night steps, reveal, and restart', async () => {
+  it('keeps keyboard focus inside blocking dialogs across dawn, night steps, reveal, and restart', async () => {
     vi.useFakeTimers()
     setLocale('en')
     const pinia = createPinia()
@@ -1133,15 +1132,6 @@ describe('App', () => {
 
       return dialog
     }
-
-    const pickerOpener = wrapper.get<HTMLButtonElement>('[data-testid="open-character-picker"]')
-    pickerOpener.element.focus()
-    await pickerOpener.trigger('click')
-    const pickerDialog = await expectFocusTrappedInSingleDialog()
-    await pickerDialog.trigger('keydown', { key: 'Escape' })
-    await flushPromises()
-    expect(wrapper.find('[role="dialog"]').exists()).toBe(false)
-    expect(document.activeElement).toBe(pickerOpener.element)
 
     addFourPlayers()
     store.startGame()

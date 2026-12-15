@@ -22,7 +22,6 @@ async function registerPlayer(
   }
 
   await wrapper.get('input').setValue(name)
-  await wrapper.get('[data-testid="open-character-picker"]').trigger('click')
   await wrapper
     .get(`[data-character-option="${character.id}"]`)
     .trigger('click')
@@ -78,14 +77,27 @@ describe('PlayerRegistration', () => {
     expect(wrapper.text()).toContain(SALEM_CHARACTERS[0]?.name ?? '')
   })
 
-  it('enforces unique character selection in CharacterPickerModal', async () => {
+  it('shows missingCharacter alert on the character grid rather than the name input', async () => {
+    const wrapper = mountRegistration()
+    const store = useGameStore()
+
+    await wrapper.get('input').setValue('Ana')
+    await wrapper.get('form').trigger('submit')
+
+    const picker = wrapper.get('[data-testid="inline-character-picker"]')
+    expect(picker.classes()).toContain('is-error')
+    expect(picker.get('[role="alert"]').text()).toBe('Elige un personaje de Salem.')
+    expect(wrapper.findAll('[role="alert"]')).toHaveLength(1)
+    expect(store.players).toHaveLength(0)
+  })
+
+  it('enforces unique character selection in the inline character picker', async () => {
     const wrapper = mountRegistration()
 
     await registerPlayer(wrapper, 'Ana', 0)
 
-    await wrapper.get('[data-testid="open-character-picker"]').trigger('click')
-    const modal = wrapper.findComponent(CharacterPickerModal)
-    expect(modal.exists()).toBe(true)
+    expect(wrapper.findComponent(CharacterPickerModal).exists()).toBe(false)
+    expect(wrapper.find('[data-testid="inline-character-picker"]').exists()).toBe(true)
 
     const takenId = SALEM_CHARACTERS[0]?.id ?? ''
     const takenButton = wrapper.get(`[data-character-option="${takenId}"]`)
@@ -131,7 +143,6 @@ describe('PlayerRegistration', () => {
     expect(store.players).toHaveLength(3)
     expect(wrapper.get('[data-testid="play-button"]').attributes('disabled')).toBeDefined()
 
-    await wrapper.get('[data-testid="open-character-picker"]').trigger('click')
     const freedId = SALEM_CHARACTERS[0]?.id ?? ''
     expect(
       wrapper.get(`[data-character-option="${freedId}"]`).attributes('disabled')

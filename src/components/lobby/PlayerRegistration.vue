@@ -12,6 +12,12 @@ import { SALEM_CHARACTERS } from '@/data/characters'
 import { MAX_PLAYERS, MIN_PLAYERS, useGameStore } from '@/stores/gameStore'
 import type { CharacterId, GameErrorKey, SalemCharacter } from '@/types/game'
 
+const CHARACTER_ERROR_KEYS = new Set<GameErrorKey>([
+  'missingCharacter',
+  'characterAlreadyTaken',
+  'invalidCharacter'
+])
+
 const store = useGameStore()
 const { messages, translateError } = useLocale()
 const props = withDefaults(defineProps<{ review?: boolean }>(), { review: false })
@@ -19,17 +25,23 @@ const welcomeEnabled = defineModel<boolean>('welcomeEnabled', { default: true })
 
 const playerName = ref('')
 const selectedCharacterId = ref<CharacterId | null>(null)
-const isPickerOpen = ref(false)
 const formErrorKey = ref<GameErrorKey | null>(null)
 const editingPlayerId = ref<string | null>(null)
 const editingCharacterId = ref<CharacterId | null>(null)
 const isEditPickerOpen = ref(false)
 
-const formError = computed(() => (formErrorKey.value ? translateError(formErrorKey.value) : undefined))
-
-const takenCharacterIds = computed(() =>
-  store.players.map((player) => player.characterId)
+const nameError = computed(() =>
+  formErrorKey.value && !CHARACTER_ERROR_KEYS.has(formErrorKey.value)
+    ? translateError(formErrorKey.value)
+    : undefined
 )
+const characterError = computed(() =>
+  formErrorKey.value && CHARACTER_ERROR_KEYS.has(formErrorKey.value)
+    ? translateError(formErrorKey.value)
+    : undefined
+)
+
+const takenSet = computed(() => new Set(store.players.map((player) => player.characterId)))
 const otherCharacterIds = computed(() =>
   store.players.filter((player) => player.id !== editingPlayerId.value).map((player) => player.characterId)
 )
@@ -49,6 +61,15 @@ watch(editingCharacterId, (characterId) => {
   const result = store.updatePlayerCharacter(editingPlayerId.value, characterId)
   formErrorKey.value = result.error ?? null
 })
+
+function isTaken(characterId: CharacterId): boolean {
+  return takenSet.value.has(characterId)
+}
+
+function selectCharacter(characterId: CharacterId): void {
+  if (isLobbyFull.value || isTaken(characterId)) return
+  selectedCharacterId.value = characterId
+}
 
 function editCharacter(playerId: string, characterId: CharacterId): void {
   editingPlayerId.value = null
@@ -136,32 +157,71 @@ function handleStartGame(): void {
           :placeholder="messages.lobby.playerNamePlaceholder"
           :maxlength="32"
           :disabled="isLobbyFull"
-          :error="formError" />
+          :error="nameError" />
 
-        <div class="player-registration__picker-row">
-          <SalButton
-            data-testid="open-character-picker"
-            variant="secondary"
-            block
-            :disabled="isLobbyFull || store.availableCharacters.length === 0"
-            @click="isPickerOpen = true">
-            <template v-if="selectedCharacter">
-              <span>{{ messages.lobby.selectedCharacter(selectedCharacter.name) }}</span>
-            </template>
+        <div
+          data-testid="inline-character-picker"
+          :class="[
+            'player-registration__picker',
+            { 'is-error': Boolean(characterError) }
+          ]">
+          <span class="player-registration__picker-label">
+            {{
+              selectedCharacter
+                ? messages.lobby.selectedCharacter(selectedCharacter.name)
+                : messages.lobby.chooseCharacter
+            }}
+          </span>
 
-            <template v-else>
-              <span>{{ messages.lobby.chooseCharacter }}</span>
-            </template>
-          </SalButton>
+          <ul class="player-registration__character-grid">
+            <li
+              v-for="character in SALEM_CHARACTERS"
+              :key="character.id"
+              class="player-registration__character-item">
+              <button
+                type="button"
+                :data-character-option="character.id"
+                :disabled="isLobbyFull || isTaken(character.id)"
+                :aria-pressed="selectedCharacterId === character.id"
+                :class="[
+                  'player-registration__character-option',
+                  {
+                    'is-selected': selectedCharacterId === character.id,
+                    'is-taken': isTaken(character.id)
+                  }
+                ]"
+                @click="selectCharacter(character.id)">
+                <VillagerSprite
+                  :character-id="character.id"
+                  size="sm" />
 
-          <SalButton
-            type="submit"
-            variant="primary"
-            block
-            :disabled="isLobbyFull">
-            {{ messages.lobby.addPlayer }}
-          </SalButton>
+                <span class="player-registration__character-name">{{ character.name }}</span>
+
+                <SalBadge
+                  v-if="isTaken(character.id)"
+                  tone="neutral"
+                  size="sm">
+                  {{ messages.lobby.takenBadge }}
+                </SalBadge>
+              </button>
+            </li>
+          </ul>
+
+          <p
+            v-if="characterError"
+            role="alert"
+            class="player-registration__picker-error">
+            {{ characterError }}
+          </p>
         </div>
+
+        <SalButton
+          type="submit"
+          variant="primary"
+          block
+          :disabled="isLobbyFull">
+          {{ messages.lobby.addPlayer }}
+        </SalButton>
       </form>
 
       <div
@@ -255,13 +315,7 @@ function handleStartGame(): void {
     </SalCard>
 
     <CharacterPickerModal
-      v-if="!props.review"
-      v-model:open="isPickerOpen"
-      v-model="selectedCharacterId"
-      :taken-character-ids="takenCharacterIds" />
-
-    <CharacterPickerModal
-      v-else
+      v-if="props.review"
       v-model:open="isEditPickerOpen"
       v-model="editingCharacterId"
       :taken-character-ids="otherCharacterIds" />
@@ -322,16 +376,108 @@ function handleStartGame(): void {
   gap: var(--sal-space-3);
 }
 
-.player-registration__picker-row {
+.player-registration__picker {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sal-space-2);
+  padding: var(--sal-space-2);
+  border: var(--sal-border-width-thin) solid var(--sal-border-subtle);
+  border-radius: var(--sal-radius-sm);
+  background-color: var(--sal-surface-inset);
+}
+
+.player-registration__picker.is-error {
+  border-color: var(--sal-danger);
+  background-color: var(--sal-danger-soft);
+}
+
+.player-registration__picker-label {
+  font-family: var(--sal-font-mono);
+  font-size: var(--sal-font-size-xs);
+  font-weight: var(--sal-font-weight-semibold);
+  letter-spacing: var(--sal-tracking-hud);
+  text-transform: uppercase;
+  color: var(--sal-text-secondary);
+}
+
+.player-registration__character-grid {
+  list-style: none;
+  margin: 0;
+  padding: 0;
   display: grid;
-  grid-template-columns: 1fr;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: var(--sal-space-2);
 }
 
 @media (min-width: 480px) {
-  .player-registration__picker-row {
-    grid-template-columns: 1fr 1fr;
+  .player-registration__character-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
   }
+}
+
+.player-registration__character-item {
+  display: flex;
+  min-width: 0;
+}
+
+.player-registration__character-option {
+  width: 100%;
+  min-width: 0;
+  min-height: var(--sal-control-touch);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--sal-space-1);
+  padding: var(--sal-space-2) var(--sal-space-1);
+  border: var(--sal-border-width-step) solid var(--sal-border-hud);
+  border-radius: var(--sal-radius-sm);
+  background-color: var(--sal-surface-panel);
+  color: var(--sal-text-primary);
+  font-family: inherit;
+  text-align: center;
+  cursor: pointer;
+  box-shadow: var(--sal-shadow-bevel), var(--sal-shadow-pixel-sm);
+  transition:
+    border-color var(--sal-transition-instant),
+    background-color var(--sal-transition-instant);
+}
+
+.player-registration__character-option:hover:not(:disabled) {
+  border-color: var(--sal-accent-primary);
+  background-color: var(--sal-surface-elevated);
+}
+
+.player-registration__character-option:focus-visible {
+  outline: var(--sal-focus-ring);
+  outline-offset: var(--sal-focus-offset);
+}
+
+.player-registration__character-option.is-selected {
+  border-color: var(--sal-accent-primary);
+  background-color: var(--sal-accent-soft);
+}
+
+.player-registration__character-option.is-taken {
+  opacity: 0.48;
+  cursor: not-allowed;
+  box-shadow: none;
+}
+
+.player-registration__character-name {
+  font-family: var(--sal-font-display);
+  font-size: var(--sal-font-size-2xs);
+  font-weight: var(--sal-font-weight-bold);
+  line-height: 1.2;
+  color: var(--sal-text-primary);
+  overflow-wrap: anywhere;
+}
+
+.player-registration__picker-error {
+  margin: 0;
+  font-family: var(--sal-font-mono);
+  font-size: var(--sal-font-size-xs);
+  color: var(--sal-danger-text);
 }
 
 .player-registration__preview {
