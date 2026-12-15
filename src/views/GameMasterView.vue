@@ -2,6 +2,7 @@
 import { computed, nextTick, onScopeDispose, ref, watch } from 'vue'
 import PlayerRegistration from '@/components/lobby/PlayerRegistration.vue'
 import GameRulesModal from '@/components/lobby/GameRulesModal.vue'
+import GameSettingsDialog from '@/components/lobby/GameSettingsDialog.vue'
 import DawnSetupModal from '@/components/night/DawnSetupModal.vue'
 import NightFlowModal from '@/components/night/NightFlowModal.vue'
 import RevealModal from '@/components/night/RevealModal.vue'
@@ -17,6 +18,7 @@ import VictoryResult from '@/components/village/VictoryResult.vue'
 import VillagerSprite from '@/components/village/VillagerSprite.vue'
 import { SALEM_CHARACTERS } from '@/data/characters'
 import { useFullscreen } from '@/composables/game/useFullscreen'
+import { useLocale } from '@/composables/game/useLocale'
 import { useWelcomePreference } from '@/composables/game/useWelcomePreference'
 import { useWitchLaughter } from '@/composables/game/useWitchLaughter'
 import {
@@ -40,6 +42,7 @@ import { useGameStore } from '@/stores/gameStore'
 import type { CharacterId, GamePhase } from '@/types/game'
 
 const store = useGameStore()
+const { messages } = useLocale()
 const { welcomeEnabled } = useWelcomePreference()
 const {
   isFullscreen,
@@ -52,6 +55,7 @@ useWitchLaughter(muted)
 const wakeLockActive = ref(isWakeLockActive())
 const wakeLockSupported = isWakeLockSupported()
 
+const isSettingsOpen = ref(false)
 const isRulesOpen = ref(false)
 const isStartTransitionOpen = ref(false)
 const isRestartOpen = ref(false)
@@ -67,16 +71,16 @@ const victory = computed(() =>
 
 const phaseLabel = computed(() => {
   const map: Record<GamePhase, string> = {
-    lobby: 'Sala inicial',
-    gathering: 'Preparando El Alba',
-    dawn: 'El Alba',
-    day: 'Día en Salem',
-    'night-witches': `Noche ${String(store.nightNumber)}`,
-    'night-constable': `Noche ${String(store.nightNumber)}`,
-    'night-confession': `Noche ${String(store.nightNumber)}`,
-    reveal: `Amanecer · Noche ${String(store.nightNumber)}`,
-    'victory-villagers': 'Fin de partida',
-    'victory-witches': 'Fin de partida'
+    lobby: messages.value.phases.lobby,
+    gathering: messages.value.phases.gathering,
+    dawn: messages.value.phases.dawn,
+    day: messages.value.phases.day,
+    'night-witches': messages.value.phases.night(store.nightNumber),
+    'night-constable': messages.value.phases.night(store.nightNumber),
+    'night-confession': messages.value.phases.night(store.nightNumber),
+    reveal: messages.value.phases.reveal(store.nightNumber),
+    'victory-villagers': messages.value.phases.gameOver,
+    'victory-witches': messages.value.phases.gameOver
   }
   return map[store.phase]
 })
@@ -101,9 +105,11 @@ const phaseTone = computed<'neutral' | 'accent' | 'danger' | 'success' | 'warnin
 })
 
 const wakeLockLabel = computed(() => {
-  if (wakeLockActive.value) return 'Pantalla activa'
-  if (!wakeLockSupported) return 'Sin Wake Lock'
-  return isActiveGameplay.value ? 'Pantalla estándar' : 'En espera'
+  if (wakeLockActive.value) return messages.value.header.wakeActive
+  if (!wakeLockSupported) return messages.value.header.wakeUnsupported
+  return isActiveGameplay.value
+    ? messages.value.header.wakeStandard
+    : messages.value.header.wakeStandby
 })
 
 const wakeLockTone = computed(() => (wakeLockActive.value ? 'success' : 'neutral'))
@@ -144,8 +150,18 @@ function syncWakeLockState(): void {
   wakeLockActive.value = isWakeLockActive()
 }
 
-function handleToggleMute(): void {
-  muted.value = toggleMute()
+const audioEnabled = computed({
+  get: () => !muted.value,
+  set: (enabled: boolean) => {
+    if (enabled === !muted.value) return
+    muted.value = toggleMute()
+  }
+})
+
+async function openRulesFromSettings(): Promise<void> {
+  isSettingsOpen.value = false
+  await nextTick()
+  isRulesOpen.value = true
 }
 
 function handleStartDawn(): void {
@@ -223,7 +239,7 @@ onScopeDispose(() => {
           alt="">
 
         <h1 class="game-master__title">
-          Salem 1692
+          {{ messages.app.title }}
         </h1>
 
         <SalBadge
@@ -238,7 +254,7 @@ onScopeDispose(() => {
           v-if="store.players.length > 0"
           tone="neutral"
           size="sm">
-          {{ store.players.length }} jugadores
+          {{ messages.common.playersCount(store.players.length) }}
         </SalBadge>
 
         <SalBadge
@@ -249,21 +265,12 @@ onScopeDispose(() => {
         </SalBadge>
 
         <SalButton
-          variant="ghost"
-          size="sm"
-          :aria-pressed="muted"
-          data-testid="mute-toggle"
-          @click="handleToggleMute">
-          {{ muted ? 'Silenciado' : 'Audio activo' }}
-        </SalButton>
-
-        <SalButton
           v-if="fullscreenSupported"
           variant="ghost"
           size="sm"
           :aria-pressed="isFullscreen"
-          :aria-label="isFullscreen ? 'Salir de pantalla completa' : 'Pantalla completa'"
-          :title="isFullscreen ? 'Salir de pantalla completa' : 'Pantalla completa'"
+          :aria-label="isFullscreen ? messages.header.exitFullscreen : messages.header.enterFullscreen"
+          :title="isFullscreen ? messages.header.exitFullscreen : messages.header.enterFullscreen"
           data-testid="fullscreen-toggle"
           @click="toggleFullscreen">
           <svg
@@ -325,13 +332,14 @@ onScopeDispose(() => {
 
         <SalButton
           variant="ghost"
-          size="sm"
-          aria-label="Guía del juego"
-          data-testid="rules-button"
-          @click="isRulesOpen = true">
+          size="md"
+          :aria-label="messages.settings.title"
+          :title="messages.settings.title"
+          data-testid="settings-button"
+          @click="isSettingsOpen = true">
           <svg
-            width="16"
-            height="16"
+            width="20"
+            height="20"
             viewBox="0 0 24 24"
             fill="none"
             stroke="currentColor"
@@ -342,19 +350,9 @@ onScopeDispose(() => {
             <circle
               cx="12"
               cy="12"
-              r="10" />
+              r="3" />
 
-            <line
-              x1="12"
-              y1="16"
-              x2="12"
-              y2="12" />
-
-            <line
-              x1="12"
-              y1="8"
-              x2="12.01"
-              y2="8" />
+            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
           </svg>
         </SalButton>
       </div>
@@ -382,18 +380,18 @@ onScopeDispose(() => {
           <template #header>
             <div class="game-master__day-header">
               <h2 class="game-master__section-title">
-                Pueblo reunido
+                {{ messages.gameMaster.gatheringTitle }}
               </h2>
 
               <SalBadge tone="accent">
-                {{ store.players.length }} jugadores
+                {{ messages.common.playersCount(store.players.length) }}
               </SalBadge>
             </div>
           </template>
 
           <div class="game-master__gathering-body">
             <p class="game-master__hint">
-              Revisa a los participantes antes de cerrar los ojos e iniciar El Alba.
+              {{ messages.gameMaster.gatheringHint }}
             </p>
 
             <ul class="game-master__roster">
@@ -421,7 +419,7 @@ onScopeDispose(() => {
               block
               data-testid="start-dawn-button"
               @click="handleStartDawn">
-              Iniciar El Alba
+              {{ messages.gameMaster.startDawn }}
             </SalButton>
           </div>
 
@@ -431,7 +429,7 @@ onScopeDispose(() => {
               size="sm"
               data-testid="new-game-button"
               @click="isRestartOpen = true">
-              Nueva partida
+              {{ messages.gameMaster.newGame }}
             </SalButton>
           </template>
         </SalCard>
@@ -442,18 +440,18 @@ onScopeDispose(() => {
           <template #header>
             <div class="game-master__day-header">
               <h2 class="game-master__section-title">
-                Día en Salem
+                {{ messages.gameMaster.dayTitle }}
               </h2>
 
               <SalBadge tone="neutral">
-                {{ store.players.length }} jugadores
+                {{ messages.common.playersCount(store.players.length) }}
               </SalBadge>
             </div>
           </template>
 
           <div class="game-master__day-body">
             <p class="game-master__hint">
-              El pueblo debate, roba cartas y juega acusaciones en la mesa. Cuando caiga la noche, continúa aquí.
+              {{ messages.gameMaster.dayHint }}
             </p>
 
             <SalButton
@@ -462,7 +460,7 @@ onScopeDispose(() => {
               block
               data-testid="start-night-button"
               @click="handleStartNight">
-              Llegó la noche
+              {{ messages.gameMaster.startNight }}
             </SalButton>
 
             <SalButton
@@ -471,7 +469,7 @@ onScopeDispose(() => {
               block
               data-testid="declare-victory-button"
               @click="isVictoryOpen = true">
-              Declarar victoria
+              {{ messages.gameMaster.declareVictory }}
             </SalButton>
           </div>
 
@@ -481,7 +479,7 @@ onScopeDispose(() => {
               size="sm"
               data-testid="new-game-button"
               @click="isRestartOpen = true">
-              Nueva partida
+              {{ messages.gameMaster.newGame }}
             </SalButton>
           </template>
         </SalCard>
@@ -501,13 +499,13 @@ onScopeDispose(() => {
               </h2>
 
               <SalBadge :tone="phaseTone">
-                En curso
+                {{ messages.gameMaster.inProgressBadge }}
               </SalBadge>
             </div>
           </template>
 
           <p class="game-master__hint">
-            Sigue las instrucciones en pantalla para continuar con la ronda.
+            {{ messages.gameMaster.inProgressHint }}
           </p>
         </SalCard>
       </div>
@@ -515,12 +513,12 @@ onScopeDispose(() => {
 
     <SalModal
       v-model:open="isRestartOpen"
-      title="¿Jugar otra vez con este grupo?"
+      :title="messages.gameMaster.restartTitle"
       size="lg"
       manage-focus>
-      <p>Al revisar, conservas los nombres. Puedes cambiar los personajes.</p>
+      <p>{{ messages.gameMaster.restartReviewHint }}</p>
 
-      <p>Volver al inicio descarta el grupo.</p>
+      <p>{{ messages.gameMaster.restartDiscardHint }}</p>
 
       <template #footer>
         <div class="game-master__restart-actions">
@@ -530,7 +528,7 @@ onScopeDispose(() => {
             block
             data-testid="restart-review"
             @click="handleRestart(true)">
-            Sí, revisar personajes
+            {{ messages.gameMaster.restartReviewAction }}
           </SalButton>
 
           <SalButton
@@ -539,7 +537,7 @@ onScopeDispose(() => {
             block
             data-testid="restart-empty"
             @click="handleRestart(false)">
-            No, volver al inicio
+            {{ messages.gameMaster.restartEmptyAction }}
           </SalButton>
         </div>
       </template>
@@ -556,6 +554,11 @@ onScopeDispose(() => {
     <RevealModal />
 
     <GameStartTransition v-model:open="isStartTransitionOpen" />
+
+    <GameSettingsDialog
+      v-model:open="isSettingsOpen"
+      v-model:audio-enabled="audioEnabled"
+      @open-guide="openRulesFromSettings" />
 
     <GameRulesModal v-model:open="isRulesOpen" />
   </section>

@@ -162,7 +162,7 @@ describe('useGameStore', () => {
 
       const blocked = store.advanceNightStep()
       expect(blocked.ok).toBe(false)
-      expect(blocked.error).toBe('Selecciona a la víctima de las brujas antes de continuar.')
+      expect(blocked.error).toBe('selectWitchTargetBeforeContinue')
       expect(store.phase).toBe('night-witches')
 
       const target = store.players[1]
@@ -219,7 +219,7 @@ describe('useGameStore', () => {
 
       const blocked = store.proceedToDay()
       expect(blocked.ok).toBe(false)
-      expect(blocked.error).toBe('Marca si la víctima se salva o muere antes de continuar.')
+      expect(blocked.error).toBe('markVictimFateBeforeContinue')
       expect(store.phase).toBe('reveal')
       expect(store.nightTargetId).toBe(target.id)
 
@@ -495,6 +495,27 @@ describe('useGameStore', () => {
       const fromBadFate = useGameStore()
       expect(fromBadFate.phase).toBe('lobby')
       expect(fromBadFate.players).toEqual([])
+    })
+
+    it('handles throwing localStorage access in privacy mode without crashing', () => {
+      const descriptor = Object.getOwnPropertyDescriptor(window, 'localStorage')
+      Object.defineProperty(window, 'localStorage', {
+        configurable: true,
+        get() {
+          throw new DOMException('Blocked', 'SecurityError')
+        }
+      })
+
+      try {
+        setActivePinia(createPinia())
+        const store = useGameStore()
+        expect(store.phase).toBe('lobby')
+        expect(store.addPlayer('Ana', charIdAt(0)).ok).toBe(true)
+        store.resetGame()
+        expect(store.players).toEqual([])
+      } finally {
+        if (descriptor) Object.defineProperty(window, 'localStorage', descriptor)
+      }
     })
 
     it('clears persisted state on resetGame', () => {

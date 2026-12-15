@@ -1,10 +1,11 @@
 import { existsSync, statSync } from 'node:fs'
 import { resolve as resolvePath } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { setLocale } from '@/composables/game/useLocale'
+import { NARRATION_CUE_IDS, getNarrationFallbackText } from '@/locales/narration'
 import {
   AMBIENT_BASE_VOLUME,
   AMBIENT_DUCKED_VOLUME,
-  AUDIO_CUES,
   SFX_VOLUME,
   getAmbientVolume,
   isMuted,
@@ -209,6 +210,8 @@ describe('audioService', () => {
   }
 
   beforeEach(() => {
+    localStorage.clear()
+    setLocale('es')
     vi.spyOn(Math, 'random').mockReturnValue(0.999)
     MockAudio.instances = []
     MockAudio.shouldFailPlay = false
@@ -797,7 +800,7 @@ describe('audioService', () => {
     expect(context.sources).toHaveLength(0)
   })
 
-  it('defines the Town Crier cues with MP3 sources and Spanish fallback text', () => {
+  it('defines the Town Crier cues with localized MP3 URLs and non-empty fallback text', async () => {
     const expectedCueIds: AudioCueId[] = [
       'welcome',
       'dawn-witches',
@@ -811,10 +814,19 @@ describe('audioService', () => {
       'victory-witches'
     ]
 
-    expect(new Set(Object.keys(AUDIO_CUES))).toEqual(new Set(expectedCueIds))
-    for (const cueId of expectedCueIds) {
-      expect(AUDIO_CUES[cueId].src).toBe(`/audio/${cueId}.mp3`)
-      expect(AUDIO_CUES[cueId].fallbackText.trim().length).toBeGreaterThan(0)
+    expect(new Set(NARRATION_CUE_IDS)).toEqual(new Set(expectedCueIds))
+
+    for (const locale of ['es', 'en', 'de'] as const) {
+      setLocale(locale)
+      for (const cueId of expectedCueIds) {
+        MockAudio.instances = []
+        const cuePromise = playCue(cueId)
+        const expectedSrc = locale === 'es' ? `/audio/${cueId}.mp3` : `/audio/${locale}/${cueId}.mp3`
+        expect(MockAudio.instances[0]?.src).toBe(expectedSrc)
+        expect(getNarrationFallbackText(locale, cueId).trim().length).toBeGreaterThan(0)
+        MockAudio.instances[0]?.emit('ended')
+        await cuePromise
+      }
     }
   })
 
@@ -1001,6 +1013,99 @@ describe('audioService', () => {
       const filePath = resolvePath(audioDir, file)
       expect(existsSync(filePath), `${file} should exist in public/audio`).toBe(true)
       expect(statSync(filePath).size, `${file} should be non-empty`).toBeGreaterThan(0)
+    }
+  })
+
+  it.each([
+    { locale: 'en' as const, prefix: '/audio/en/', speechLang: 'en-US' },
+    { locale: 'de' as const, prefix: '/audio/de/', speechLang: 'de-DE' },
+    { locale: 'es' as const, prefix: '/audio/', speechLang: 'es-ES' }
+  ])('plays localized MP3 URLs and falls back to $speechLang speech without stage directions for $locale', async ({
+    locale,
+    prefix,
+    speechLang
+  }) => {
+    setLocale(locale)
+
+    for (const cueId of NARRATION_CUE_IDS) {
+      MockAudio.instances = []
+      MockAudio.shouldFailPlay = false
+      const promise = playCue(cueId)
+      const audio = MockAudio.instances[0]
+      expect(audio?.src).toBe(`${prefix}${cueId}.mp3`)
+      audio?.emit('ended')
+      await promise
+    }
+
+    MockAudio.shouldFailPlay = true
+    const speakMock = vi.fn<(utterance: MockUtterance) => void>((utterance) => {
+      utterance.emit('end')
+    })
+    Object.defineProperty(window, 'speechSynthesis', {
+      configurable: true,
+      writable: true,
+      value: {
+        speak: speakMock,
+        cancel: vi.fn<() => void>()
+      }
+    })
+    vi.stubGlobal('SpeechSynthesisUtterance', MockUtterance)
+
+    await playCue('victory-witches')
+
+    expect(speakMock).toHaveBeenCalledTimes(1)
+    const spoken = speakMock.mock.calls[0]?.[0]
+    expect(spoken?.lang).toBe(speechLang)
+    expect(spoken?.text).toBe(getNarrationFallbackText(locale, 'victory-witches'))
+    expect(spoken?.text).not.toContain('[laughs]')
+    expect(spoken?.text).not.toContain('[excited]')
+  })
+
+  it('finishes a playing cue in its snapshotted language when locale changes mid-playback, then uses new locale on next cue', async () => {
+    setLocale('en')
+    const speakMock = vi.fn<(utterance: MockUtterance) => void>((utterance) => {
+      utterance.emit('end')
+    })
+    Object.defineProperty(window, 'speechSynthesis', {
+      configurable: true,
+      writable: true,
+      value: {
+        speak: speakMock,
+        cancel: vi.fn<() => void>()
+      }
+    })
+    vi.stubGlobal('SpeechSynthesisUtterance', MockUtterance)
+
+    const firstCue = playCue('dawn-witches')
+    const firstAudio = MockAudio.instances[0]
+    expect(firstAudio?.src).toBe('/audio/en/dawn-witches.mp3')
+
+    // Switch locale while English cue is still playing
+    setLocale('de')
+    firstAudio?.emit('error')
+    await firstCue
+
+    // Fallback for the interrupted/failed English cue must still use English
+    expect(speakMock).toHaveBeenCalledTimes(1)
+    expect(speakMock.mock.calls[0]?.[0]?.lang).toBe('en-US')
+    expect(speakMock.mock.calls[0]?.[0]?.text).toBe(getNarrationFallbackText('en', 'dawn-witches'))
+
+    // Next cue or replay snapshots the new German locale
+    const secondCue = playCue('dawn-witches')
+    const secondAudio = MockAudio.instances[1]
+    expect(secondAudio?.src).toBe('/audio/de/dawn-witches.mp3')
+    secondAudio?.emit('ended')
+    await secondCue
+  })
+
+  it('has generated non-empty English and German narration MP3 files for all 10 cues', () => {
+    const audioDir = resolvePath(process.cwd(), 'public/audio')
+    for (const locale of ['en', 'de'] as const) {
+      for (const cueId of NARRATION_CUE_IDS) {
+        const filePath = resolvePath(audioDir, locale, `${cueId}.mp3`)
+        expect(existsSync(filePath), `${locale}/${cueId}.mp3 should exist`).toBe(true)
+        expect(statSync(filePath).size, `${locale}/${cueId}.mp3 should be non-empty`).toBeGreaterThan(0)
+      }
     }
   })
 })

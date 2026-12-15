@@ -1,6 +1,9 @@
 <script setup lang="ts">
+import { useLocale } from '@/composables/game/useLocale'
+
 defineProps<{ label: string }>()
 const model = defineModel<boolean>({ required: true })
+const { messages } = useLocale()
 </script>
 
 <template>
@@ -11,7 +14,7 @@ const model = defineModel<boolean>({ required: true })
     :aria-label="label"
     :aria-pressed="model"
     @click="model = !model">
-    {{ model ? 'SÍ' : 'NO' }}
+    {{ model ? messages.common.yes : messages.common.no }}
   </button>
 </template>
 

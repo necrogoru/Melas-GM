@@ -12,9 +12,10 @@ A mobile-first, gamified **Game Master** web application for running tabletop **
 - **Player Registration & Character Cards:** Register 4–12 players with unique portraits inspired by the 12 classic Salem 1692 Town Hall character cards.
 - **Animated Miniature Village:** Twilight, dawn, day, and night atmosphere with animated character sprites, public Black Cat badge, and eliminated/ghost states.
 - **Secret Dawn & Night Flows:**
-  - **Dawn (El Alba):** Witches secretly mark themselves and assign the **Black Cat**, then the **Constable** secretly marks themselves. Both roles remain hidden throughout the game.
-  - **Night (La Noche):** Guided by Spanish Town Crier narration, Witches select their target and hide it, then the Constable places the **Gavel** to protect any alive player except themselves, followed by a **Reveal** resolution.
-- **ElevenLabs Voice & 1692 Ambience:** Pre-generated Spanish Town Crier cues and looping colonial day/night ambient audio (`public/audio/*.mp3`) with automatic volume ducking and `speechSynthesis` fallback.
+  - **Dawn:** Witches wake up in silence and place the **Black Cat** on the table; roles remain hidden throughout the game.
+  - **Night:** Guided by localized Town Crier narration, Witches select their target and hide it, then the **Constable** places the **Gavel** to protect another alive player, followed by a **Reveal** resolution.
+- **Multilingual UI & Narration (EN / DE / ES):** Selects from browser language preferences (falling back to English) and supports instant manual switching from the header gear menu.
+- **ElevenLabs Voice & 1692 Ambience:** Pre-generated Town Crier narration cues (`public/audio/*.mp3` for Spanish, `public/audio/en/*.mp3` for English, `public/audio/de/*.mp3` for German) and looping colonial day/night ambient audio with automatic volume ducking and `speechSynthesis` fallback.
 - **Screen Wake Lock:** Keeps the phone screen awake during active gameplay so the table never loses the flow.
 - **In-Game Rules Guide:** Quick-access info modal summarizing the [official Salem 1692 rules](docs/salem-1692-rules.md).
 - **Sal UI (`src/components/sal-ui/`):** Reusable design system primitives built with Vue 3 `<script setup lang="ts">` and `defineModel`.
@@ -40,7 +41,10 @@ bun run build
 Set `ELEVENLABS_API_KEY` in `.env` or `.env.local` (never commit keys) and run:
 
 ```sh
-bun scripts/generate-audio.ts
+# Generate English and German narration (Eleven v4 via /v1/text-to-dialogue)
+bun scripts/generate-audio.ts --locale=en,de
+
+# Optional flags: --locale=en | --locale=de, --only=dawn-village,victory-witches, --force
 ```
 
 ## Documentation

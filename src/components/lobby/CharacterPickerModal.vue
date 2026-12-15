@@ -3,6 +3,7 @@ import { computed } from 'vue'
 import SalBadge from '@/components/sal-ui/SalBadge.vue'
 import SalModal from '@/components/sal-ui/SalModal.vue'
 import VillagerSprite from '@/components/village/VillagerSprite.vue'
+import { useLocale } from '@/composables/game/useLocale'
 import { SALEM_CHARACTERS } from '@/data/characters'
 import type { CharacterId } from '@/types/game'
 
@@ -16,6 +17,7 @@ const props = withDefaults(defineProps<CharacterPickerModalProps>(), {
 
 const open = defineModel<boolean>('open', { default: false })
 const selectedCharacterId = defineModel<CharacterId | null>({ default: null })
+const { messages } = useLocale()
 
 const takenSet = computed(() => new Set(props.takenCharacterIds))
 
@@ -33,7 +35,9 @@ function selectCharacter(characterId: CharacterId): void {
 <template>
   <SalModal
     v-model:open="open"
-    title="Elige tu personaje">
+    size="lg"
+    :title="messages.lobby.pickerTitle"
+    manage-focus>
     <ul class="character-picker__grid">
       <li
         v-for="character in SALEM_CHARACTERS"
@@ -66,21 +70,21 @@ function selectCharacter(characterId: CharacterId): void {
                 v-if="isTaken(character.id)"
                 tone="neutral"
                 size="sm">
-                Elegido
+                {{ messages.lobby.takenBadge }}
               </SalBadge>
 
               <SalBadge
                 v-else-if="selectedCharacterId === character.id"
                 tone="accent"
                 size="sm">
-                Seleccionado
+                {{ messages.lobby.selectedBadge }}
               </SalBadge>
             </div>
 
-            <span class="character-picker__role">{{ character.roleHint }}</span>
+            <span class="character-picker__role">{{ messages.characters[character.id].roleHint }}</span>
 
             <p class="character-picker__ability">
-              {{ character.ability }}
+              {{ messages.characters[character.id].ability }}
             </p>
           </div>
         </button>
@@ -99,7 +103,7 @@ function selectCharacter(characterId: CharacterId): void {
   gap: var(--sal-space-2);
 }
 
-@media (min-width: 520px) {
+@media (min-width: 600px) {
   .character-picker__grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -112,6 +116,7 @@ function selectCharacter(characterId: CharacterId): void {
 
 .character-picker__option {
   width: 100%;
+  min-width: 0;
   min-height: var(--sal-control-lg);
   display: flex;
   align-items: center;
@@ -177,6 +182,7 @@ function selectCharacter(characterId: CharacterId): void {
   justify-content: space-between;
   gap: var(--sal-space-2);
   flex-wrap: wrap;
+  min-width: 0;
 }
 
 .character-picker__name {
@@ -184,6 +190,7 @@ function selectCharacter(characterId: CharacterId): void {
   font-size: var(--sal-font-size-sm);
   font-weight: var(--sal-font-weight-bold);
   color: var(--sal-text-primary);
+  overflow-wrap: anywhere;
 }
 
 .character-picker__role {

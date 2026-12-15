@@ -11,16 +11,18 @@ export function useNightFlow() {
   const gameStore = useGameStore()
   const isNarrating = ref(false)
   const activeCue = ref<AudioCueId | null>(null)
+  let playbackGeneration = 0
 
   const isDawnOpen = computed(() => gameStore.phase === 'dawn')
 
   async function playStepCue(cueId: AudioCueId): Promise<void> {
+    const generation = ++playbackGeneration
     activeCue.value = cueId
     isNarrating.value = true
     try {
       await playCue(cueId)
     } finally {
-      if (activeCue.value === cueId) {
+      if (generation === playbackGeneration) {
         isNarrating.value = false
       }
     }
@@ -32,6 +34,7 @@ export function useNightFlow() {
   }
 
   function stopAudio(): void {
+    playbackGeneration += 1
     stopNarration()
     isNarrating.value = false
   }

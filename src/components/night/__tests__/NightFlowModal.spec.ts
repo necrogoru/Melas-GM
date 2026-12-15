@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { nextTick } from 'vue'
+import { setLocale } from '@/composables/game/useLocale'
 import { SALEM_CHARACTERS } from '@/data/characters'
 import { useGameStore } from '@/stores/gameStore'
 import NightFlowModal from '@/components/night/NightFlowModal.vue'
@@ -36,6 +37,7 @@ function setupDayGame() {
 describe('NightFlowModal and RevealModal', () => {
   beforeEach(() => {
     localStorage.clear()
+    setLocale('es')
     setActivePinia(createPinia())
     vi.clearAllMocks()
     audioMocks.playCue.mockResolvedValue(undefined)
@@ -213,7 +215,7 @@ describe('NightFlowModal and RevealModal', () => {
 
     const result = store.selectNightTarget(eliminated.id)
     expect(result.ok).toBe(false)
-    expect(result.error).toBe('No puedes elegir a un jugador eliminado.')
+    expect(result.error).toBe('cannotTargetEliminated')
     expect(store.nightTargetId).toBeNull()
   })
 
@@ -367,14 +369,14 @@ describe('NightFlowModal and RevealModal', () => {
 
     expect(store.phase).toBe('night-constable')
     expect(nightWrapper.get('[data-testid="night-constable-timer"]').text()).toContain(
-      'Esperando fin de narración (12 s)'
+      'Narración en curso (12 s)'
     )
 
     vi.advanceTimersByTime(15_000)
     await nextTick()
     expect(store.phase).toBe('night-constable')
     expect(nightWrapper.get('[data-testid="night-constable-timer"]').text()).toContain(
-      'Esperando fin de narración (12 s)'
+      'Narración en curso (12 s)'
     )
 
     resolveConstableCue()
@@ -382,7 +384,7 @@ describe('NightFlowModal and RevealModal', () => {
     await nextTick()
 
     expect(nightWrapper.get('[data-testid="night-constable-timer"]').text()).toContain(
-      'Avanzando automáticamente en 12 s'
+      'Avance en 12 s'
     )
 
     vi.advanceTimersByTime(1000)
@@ -428,5 +430,64 @@ describe('NightFlowModal and RevealModal', () => {
     await nextTick()
     expect(advanceSpy).not.toHaveBeenCalled()
     expect(store.phase).toBe('night-constable')
+  })
+
+  it('ignores stale constable replay completions so replaced narration does not start the timer early', async () => {
+    vi.useFakeTimers()
+    const resolvers: Array<() => void> = []
+    audioMocks.playCue.mockImplementation((cueId?: string) => {
+      if (cueId === 'night-constable') {
+        return new Promise<void>((resolve) => {
+          resolvers.push(resolve)
+        })
+      }
+      return Promise.resolve()
+    })
+
+    const store = setupDayGame()
+    const nightWrapper = mount(NightFlowModal)
+
+    expect(store.startNight().ok).toBe(true)
+    const chosenTarget = store.players[0]
+    if (!chosenTarget) throw new Error('Missing first player')
+    expect(store.selectNightTarget(chosenTarget.id).ok).toBe(true)
+    expect(store.advanceNightStep().ok).toBe(true)
+    await nextTick()
+
+    expect(store.phase).toBe('night-constable')
+    expect(resolvers).toHaveLength(1)
+
+    // Trigger replay while the initial constable narration is still playing
+    const replayButton = nightWrapper
+      .findAll('button')
+      .find((button) => button.text().includes('Repetir audio'))
+    if (!replayButton) throw new Error('Missing replay button')
+    await replayButton.trigger('click')
+    await nextTick()
+    expect(resolvers).toHaveLength(2)
+
+    // Stale completion of the first narration must not clear narrating state or start the timer
+    resolvers[0]?.()
+    await Promise.resolve()
+    await nextTick()
+
+    expect(nightWrapper.get('[data-testid="night-constable-timer"]').text()).toContain(
+      'Narración en curso (12 s)'
+    )
+    vi.advanceTimersByTime(15_000)
+    await nextTick()
+    expect(store.phase).toBe('night-constable')
+
+    // Active replay completion starts the 12-second countdown
+    resolvers[1]?.()
+    await Promise.resolve()
+    await nextTick()
+
+    expect(nightWrapper.get('[data-testid="night-constable-timer"]').text()).toContain(
+      'Avance en 12 s'
+    )
+    vi.advanceTimersByTime(12_000)
+    await nextTick()
+    expect(store.phase).toBe('night-confession')
   })
 })

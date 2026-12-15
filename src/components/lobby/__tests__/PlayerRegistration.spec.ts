@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
 import { mount, type VueWrapper } from '@vue/test-utils'
+import { setLocale } from '@/composables/game/useLocale'
 import { SALEM_CHARACTERS } from '@/data/characters'
 import { useGameStore } from '@/stores/gameStore'
 import PlayerRegistration from '@/components/lobby/PlayerRegistration.vue'
@@ -31,6 +32,7 @@ async function registerPlayer(
 describe('PlayerRegistration', () => {
   beforeEach(() => {
     localStorage.clear()
+    setLocale('es')
     setActivePinia(createPinia())
   })
 

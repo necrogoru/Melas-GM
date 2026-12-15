@@ -15,10 +15,32 @@ export type CharacterId =
 export interface SalemCharacter {
   id: CharacterId
   name: string
-  roleHint: string
-  ability: string
   accentColor: string
 }
+
+export type GameErrorKey =
+  | 'lobbyOnlyRegister'
+  | 'missingPlayerName'
+  | 'missingCharacter'
+  | 'maxPlayersReached'
+  | 'invalidCharacter'
+  | 'characterAlreadyTaken'
+  | 'lobbyOnlyChangeCharacter'
+  | 'invalidPlayerOrCharacter'
+  | 'playerCountOutOfRange'
+  | 'dawnOnlyAfterGathering'
+  | 'dawnNotActive'
+  | 'nightOnlyFromDay'
+  | 'targetOnlyDuringWitches'
+  | 'playerNotFound'
+  | 'cannotTargetEliminated'
+  | 'noActiveNightStep'
+  | 'selectWitchTargetBeforeContinue'
+  | 'fateOnlyDuringReveal'
+  | 'noVictimToMark'
+  | 'noActiveReveal'
+  | 'markVictimFateBeforeContinue'
+  | 'victoryOnlyDuringDay'
 
 export type VictoryPhase = 'victory-villagers' | 'victory-witches'
 
@@ -44,5 +66,5 @@ export type NightTargetFate = 'saved' | 'died'
 
 export interface ActionResult {
   ok: boolean
-  error?: string
+  error?: GameErrorKey
 }

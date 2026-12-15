@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { nextTick } from 'vue'
+import { setLocale } from '@/composables/game/useLocale'
 import { SALEM_CHARACTERS } from '@/data/characters'
 import { useGameStore } from '@/stores/gameStore'
 import DawnSetupModal from '@/components/night/DawnSetupModal.vue'
@@ -35,6 +36,7 @@ function setupDawnGame(playerCount = 4) {
 describe('DawnSetupModal', () => {
   beforeEach(() => {
     localStorage.clear()
+    setLocale('es')
     setActivePinia(createPinia())
     vi.clearAllMocks()
   })

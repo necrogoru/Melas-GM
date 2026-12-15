@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import SalBadge from '@/components/sal-ui/SalBadge.vue'
+import { useLocale } from '@/composables/game/useLocale'
 import { SALEM_CHARACTERS } from '@/data/characters'
 import type { CharacterId } from '@/types/game'
 
@@ -603,6 +604,8 @@ const props = withDefaults(defineProps<VillagerSpriteProps>(), {
   animationDelay: '0s'
 })
 
+const { messages } = useLocale()
+
 const character = computed(() => {
   const found = SALEM_CHARACTERS.find((entry) => entry.id === props.characterId)
   if (!found) {
@@ -657,8 +660,8 @@ const propRects = computed<PixelRect[]>(() => {
 
 const ariaLabel = computed(() => {
   const namePart = props.playerName ? `${props.playerName}, ` : ''
-  const statusPart = props.alive ? 'vivo' : 'eliminado'
-  const catPart = props.hasBlackCat ? ', portador del Gato Negro' : ''
+  const statusPart = props.alive ? messages.value.village.spriteAlive : messages.value.village.spriteDead
+  const catPart = props.hasBlackCat ? messages.value.village.spriteBlackCatAria : ''
   return `${namePart}${character.value.name} (${statusPart}${catPart})`
 })
 </script>
@@ -697,7 +700,7 @@ const ariaLabel = computed(() => {
             :fill="rect.fill" />
         </svg>
 
-        <span>Gato Negro</span>
+        <span>{{ messages.village.blackCatBadge }}</span>
       </SalBadge>
     </div>
 
@@ -753,12 +756,12 @@ const ariaLabel = computed(() => {
 
       <span
         v-if="!alive"
-        class="villager-sprite__status">Eliminado</span>
+        class="villager-sprite__status">{{ messages.village.eliminatedStatus }}</span>
     </figcaption>
 
     <span
       v-else-if="!alive"
-      class="villager-sprite__status">Eliminado</span>
+      class="villager-sprite__status">{{ messages.village.eliminatedStatus }}</span>
   </figure>
 </template>
 

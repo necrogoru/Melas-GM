@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { nextTick, onBeforeUnmount, ref, useId, watch } from 'vue'
+import { useLocale } from '@/composables/game/useLocale'
 
 export interface SalModalProps {
   title?: string
@@ -16,6 +17,7 @@ const props = withDefaults(defineProps<SalModalProps>(), {
 })
 
 const open = defineModel<boolean>('open', { default: false })
+const { messages } = useLocale()
 
 const titleId = useId()
 const dialog = ref<HTMLElement | null>(null)
@@ -98,7 +100,7 @@ function close() {
         <button
           v-if="closable"
           type="button"
-          aria-label="Cerrar"
+          :aria-label="messages.common.close"
           class="sal-modal__close"
           @click="close">
           <svg
