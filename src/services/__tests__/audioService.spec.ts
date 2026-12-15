@@ -683,7 +683,10 @@ describe('audioService', () => {
     'night-witches',
     'night-constable',
     'night-confession',
-    'reveal-night'
+    'reveal-night',
+    'reveal-witch-history',
+    'victory-villagers',
+    'victory-witches'
   ])('ducks ambient gain while playing %s and restores it when ended', async (cueId) => {
     playAmbient('night')
     const context = lastContext()
@@ -802,7 +805,10 @@ describe('audioService', () => {
       'night-witches',
       'night-constable',
       'night-confession',
-      'reveal-night'
+      'reveal-night',
+      'reveal-witch-history',
+      'victory-villagers',
+      'victory-witches'
     ]
 
     expect(new Set(Object.keys(AUDIO_CUES))).toEqual(new Set(expectedCueIds))
@@ -857,13 +863,15 @@ describe('audioService', () => {
     playSfx('day')
     playSfx('night')
     playSfx('reveal')
+    playSfx('witch-laugh')
 
     expect(MockAudio.instances.map((instance) => instance.src)).toEqual([
       '/audio/sfx-start.mp3',
       '/audio/sfx-dawn.mp3',
       '/audio/sfx-day.mp3',
       '/audio/sfx-night.mp3',
-      '/audio/sfx-reveal.mp3'
+      '/audio/sfx-reveal.mp3',
+      '/audio/sfx-witch-laugh.mp3'
     ])
     for (const instance of MockAudio.instances) {
       expect(instance.volume).toBe(SFX_VOLUME)
@@ -872,7 +880,24 @@ describe('audioService', () => {
 
     setMuted(true)
     playSfx('reveal')
-    expect(MockAudio.instances).toHaveLength(5)
+    expect(MockAudio.instances).toHaveLength(6)
+  })
+
+  it('stops a laugh without touching the music', async () => {
+    playAmbient('day')
+    const context = lastContext()
+    await vi.waitFor(() => {
+      expect(context.sources).toHaveLength(2)
+    })
+
+    const stopLaugh = playSfx('witch-laugh')
+    const laugh = MockAudio.instances[0]
+    stopLaugh?.()
+
+    expect(laugh?.paused).toBe(true)
+    expect(context.gains[0]?.gain.value).toBe(AMBIENT_BASE_VOLUME)
+    expect(context.sources).toHaveLength(2)
+    expect(context.sources[0]?.stop).not.toHaveBeenCalled()
   })
 
   it('does not start a pending next song after switching phases', async () => {
@@ -949,7 +974,8 @@ describe('audioService', () => {
       'sfx-dawn.mp3',
       'sfx-day.mp3',
       'sfx-night.mp3',
-      'sfx-reveal.mp3'
+      'sfx-reveal.mp3',
+      'sfx-witch-laugh.mp3'
     ]
 
     for (const file of expectedFiles) {
@@ -965,7 +991,10 @@ describe('audioService', () => {
       'night-witches.mp3',
       'night-constable.mp3',
       'night-confession.mp3',
-      'reveal-night.mp3'
+      'reveal-night.mp3',
+      'reveal-witch-history.mp3',
+      'victory-villagers.mp3',
+      'victory-witches.mp3'
     ]
 
     for (const file of expectedCueFiles) {

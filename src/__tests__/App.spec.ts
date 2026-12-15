@@ -5,14 +5,14 @@ import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { nextTick } from 'vue'
 import App from '@/App.vue'
 import { SALEM_CHARACTERS } from '@/data/characters'
-import { useGameStore } from '@/stores/gameStore'
+import { STORAGE_KEY, useGameStore } from '@/stores/gameStore'
 
 const audioMocks = vi.hoisted(() => ({
   playCue: vi.fn<() => Promise<void>>().mockResolvedValue(undefined),
   stopNarration: vi.fn<() => void>(),
   playAmbient: vi.fn<() => void>(),
   stopAmbient: vi.fn<() => void>(),
-  playSfx: vi.fn<() => void>(),
+  playSfx: vi.fn<(id: string) => (() => void) | undefined>(),
   isMuted: vi.fn<() => boolean>(() => false),
   toggleMute: vi.fn<() => boolean>(() => true)
 }))
@@ -57,6 +57,91 @@ async function registerPlayer(
   await wrapper.get('form').trigger('submit')
 }
 
+function addFourPlayers() {
+  const store = useGameStore()
+  for (let index = 0; index < 4; index++) {
+    const character = SALEM_CHARACTERS[index]
+    if (!character) throw new Error('Missing character')
+    store.addPlayer(`Player ${String(index + 1)}`, character.id)
+  }
+}
+
+function clickReplay(wrapper: VueWrapper) {
+  const button = wrapper.findAll('button').find((item) => item.text() === 'Repetir audio')
+  if (!button) throw new Error('Missing replay button')
+  return button.trigger('click')
+}
+
+function openReveal({ withTarget = true } = {}) {
+  const pinia = createPinia()
+  setActivePinia(pinia)
+  const store = useGameStore()
+  addFourPlayers()
+  store.startGame()
+  store.startDawn()
+  store.completeDawn()
+  store.startNight()
+  const target = store.players[0]
+  if (!target) throw new Error('Missing player')
+  store.selectNightTarget(target.id)
+  store.advanceNightStep()
+  store.advanceNightStep()
+  store.advanceNightStep()
+  if (!withTarget) store.nightTargetId = null
+  const wrapper = mount(App, { global: { plugins: [pinia] } })
+  const click = (testId: string) => wrapper.get(`[data-testid="${testId}"]`).trigger('click')
+  const replay = () => clickReplay(wrapper)
+  return { store, wrapper, click, replay }
+}
+
+function openDay() {
+  const pinia = createPinia()
+  setActivePinia(pinia)
+  const store = useGameStore()
+  addFourPlayers()
+  store.startGame()
+  store.startDawn()
+  store.completeDawn()
+  const wrapper = mount(App, { attachTo: document.body, global: { plugins: [pinia] } })
+  const click = (testId: string) => wrapper.get(`[data-testid="${testId}"]`).trigger('click')
+  const openChooser = async () => {
+    const opener = wrapper.get<HTMLButtonElement>('[data-testid="declare-victory-button"]')
+    opener.element.focus()
+    await opener.trigger('click')
+    await flushPromises()
+    return opener.element
+  }
+  const chooseWinner = async (choice: string) => {
+    await openChooser()
+    const button = wrapper.findAll('[role="dialog"] button').find((item) => item.text() === choice)
+    if (!button) throw new Error('Missing winner choice')
+    await button.trigger('click')
+    await flushPromises()
+  }
+  return { pinia, store, wrapper, click, openChooser, chooseWinner }
+}
+
+const ENDINGS = [
+  {
+    outcome: 'victory-villagers',
+    choice: 'El pueblo',
+    title: '¡Gana el pueblo!',
+    message: 'Salem se ha librado de las brujas.',
+    ambient: 'day',
+    restart: 'restart-review',
+    remaining: 4
+  },
+  {
+    outcome: 'victory-witches',
+    choice: 'Las brujas',
+    title: '¡Ganan las brujas!',
+    message: '¡Ay, si vieran sus caras! ¡Salem es nuestra!',
+    ambient: 'night',
+    restart: 'restart-empty',
+    remaining: 0
+  }
+]
+
 describe('App', () => {
   beforeEach(() => {
     localStorage.clear()
@@ -74,6 +159,7 @@ describe('App', () => {
 
   afterEach(() => {
     vi.useRealTimers()
+    vi.restoreAllMocks()
   })
 
   it('uses the same decorative moon in the header and favicon', () => {
@@ -293,6 +379,281 @@ describe('App', () => {
     expect(store.players).toEqual(roster)
     expect(wrapper.text()).toContain('Revisa los personajes')
     expect(wrapper.find('form').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('laughs 120-300 seconds apart only while the day is audible', async () => {
+    vi.useFakeTimers()
+    const random = vi.spyOn(Math, 'random').mockReturnValue(0)
+    const stopLaugh = vi.fn<() => void>()
+    audioMocks.playSfx.mockReturnValue(stopLaugh)
+    const laughs = () => audioMocks.playSfx.mock.calls.filter(([id]) => id === 'witch-laugh').length
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    const store = useGameStore()
+    const wrapper = mount(App, { global: { plugins: [pinia] } })
+    const toggleMute = () => wrapper.get('[data-testid="mute-toggle"]').trigger('click')
+
+    await vi.advanceTimersByTimeAsync(600_000)
+    expect(laughs()).toBe(0)
+
+    addFourPlayers()
+    store.startGame()
+    store.startDawn()
+    store.completeDawn()
+    await nextTick()
+    audioMocks.playAmbient.mockClear()
+    audioMocks.stopNarration.mockClear()
+
+    await vi.advanceTimersByTimeAsync(119_999)
+    expect(laughs()).toBe(0)
+    random.mockReturnValue(0.5)
+    await vi.advanceTimersByTimeAsync(1)
+    expect(laughs()).toBe(1)
+
+    random.mockReturnValue(1)
+    await vi.advanceTimersByTimeAsync(119_999)
+    expect(laughs()).toBe(1)
+    await vi.advanceTimersByTimeAsync(1)
+    expect(laughs()).toBe(1)
+    await vi.advanceTimersByTimeAsync(90_000)
+    expect(laughs()).toBe(2)
+    await vi.advanceTimersByTimeAsync(299_999)
+    expect(laughs()).toBe(2)
+    await vi.advanceTimersByTimeAsync(1)
+    expect(laughs()).toBe(3)
+    expect(audioMocks.playAmbient).not.toHaveBeenCalled()
+    expect(audioMocks.stopNarration).not.toHaveBeenCalled()
+
+    stopLaugh.mockClear()
+    await toggleMute()
+    expect(stopLaugh).toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(600_000)
+    expect(laughs()).toBe(3)
+
+    random.mockReturnValue(0)
+    await toggleMute()
+    await vi.advanceTimersByTimeAsync(60_000)
+    await toggleMute()
+    await toggleMute()
+    await vi.advanceTimersByTimeAsync(119_999)
+    expect(laughs()).toBe(3)
+    await vi.advanceTimersByTimeAsync(1)
+    expect(laughs()).toBe(4)
+
+    stopLaugh.mockClear()
+    store.startNight()
+    await nextTick()
+    expect(stopLaugh).toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(600_000)
+    expect(laughs()).toBe(4)
+
+    store.resetGame()
+    await nextTick()
+    await vi.advanceTimersByTimeAsync(600_000)
+    expect(laughs()).toBe(4)
+    wrapper.unmount()
+  })
+
+  it('starts a fresh laugh interval for a restored day and cancels it on unmount', async () => {
+    vi.useFakeTimers()
+    vi.spyOn(Math, 'random').mockReturnValue(0)
+    const stopLaugh = vi.fn<() => void>()
+    audioMocks.playSfx.mockReturnValue(stopLaugh)
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    const store = useGameStore()
+    addFourPlayers()
+    store.startGame()
+    store.startDawn()
+    store.completeDawn()
+    const wrapper = mount(App, { global: { plugins: [pinia] } })
+
+    await vi.advanceTimersByTimeAsync(120_000)
+    expect(audioMocks.playSfx).toHaveBeenCalledExactlyOnceWith('witch-laugh')
+
+    wrapper.unmount()
+    expect(stopLaugh).toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(600_000)
+    expect(audioMocks.playSfx).toHaveBeenCalledTimes(1)
+  })
+
+  it('asks about witch affiliation only when the fate changes to death', async () => {
+    const { store, wrapper, click, replay } = openReveal()
+    expect(audioMocks.playCue).toHaveBeenCalledExactlyOnceWith('reveal-night')
+    audioMocks.playCue.mockClear()
+
+    await click('reveal-fate-saved')
+    expect(audioMocks.playCue).not.toHaveBeenCalled()
+
+    await click('reveal-fate-died')
+    await click('reveal-fate-died')
+    expect(audioMocks.playCue).toHaveBeenCalledExactlyOnceWith('reveal-witch-history')
+    await replay()
+    expect(audioMocks.playCue).toHaveBeenCalledTimes(2)
+    expect(audioMocks.playCue).toHaveBeenLastCalledWith('reveal-witch-history')
+
+    audioMocks.playCue.mockClear()
+    audioMocks.stopNarration.mockClear()
+    await click('reveal-fate-saved')
+    expect(audioMocks.stopNarration).toHaveBeenCalled()
+    expect(audioMocks.playCue).not.toHaveBeenCalled()
+    await replay()
+    expect(audioMocks.playCue).toHaveBeenCalledExactlyOnceWith('reveal-night')
+
+    audioMocks.playCue.mockClear()
+    await click('reveal-fate-died')
+    expect(audioMocks.playCue).toHaveBeenCalledExactlyOnceWith('reveal-witch-history')
+
+    audioMocks.playCue.mockClear()
+    audioMocks.stopNarration.mockClear()
+    await click('mute-toggle')
+    await click('mute-toggle')
+    expect(audioMocks.playCue).not.toHaveBeenCalled()
+
+    await click('reveal-continue-button')
+    expect(store.phase).toBe('day')
+    expect(audioMocks.stopNarration).toHaveBeenCalled()
+    expect(audioMocks.playCue).not.toHaveBeenCalled()
+    wrapper.unmount()
+  })
+
+  it('does not ask about affiliation on a failed update, reload or missing target', async () => {
+    const { store, wrapper, click } = openReveal()
+    audioMocks.playCue.mockClear()
+    const failedUpdate = vi
+      .spyOn(store, 'setNightTargetFate')
+      .mockReturnValue({ ok: false, error: 'No se pudo marcar.' })
+    await click('reveal-fate-died')
+    expect(audioMocks.playCue).not.toHaveBeenCalled()
+    failedUpdate.mockRestore()
+
+    await click('reveal-fate-died')
+    wrapper.unmount()
+    audioMocks.playCue.mockClear()
+    const pinia = createPinia()
+    const reloaded = mount(App, { global: { plugins: [pinia] } })
+    expect(useGameStore(pinia).nightTargetFate).toBe('died')
+    await reloaded.get('[data-testid="reveal-fate-died"]').trigger('click')
+    expect(audioMocks.playCue).not.toHaveBeenCalled()
+    await clickReplay(reloaded)
+    expect(audioMocks.playCue).toHaveBeenCalledExactlyOnceWith('reveal-witch-history')
+    audioMocks.playCue.mockClear()
+    await reloaded.get('[data-testid="reveal-fate-saved"]').trigger('click')
+    await clickReplay(reloaded)
+    expect(audioMocks.playCue).toHaveBeenCalledExactlyOnceWith('reveal-night')
+    reloaded.unmount()
+
+    localStorage.clear()
+    audioMocks.playCue.mockClear()
+    const empty = openReveal({ withTarget: false })
+    expect(empty.wrapper.find('[data-testid="reveal-fate-died"]').exists()).toBe(false)
+    await empty.replay()
+    expect(audioMocks.playCue).not.toHaveBeenCalledWith('reveal-witch-history')
+    empty.wrapper.unmount()
+  })
+
+  it('cancels the winner choice without changing play and restores focus', async () => {
+    const { store, wrapper, openChooser } = openDay()
+    audioMocks.playCue.mockClear()
+    const cancellations = [
+      () => wrapper.get('[aria-label="Cerrar"]').trigger('click'),
+      () => wrapper.get('[role="dialog"]').trigger('keydown', { key: 'Escape' }),
+      () => wrapper.get('.sal-modal__backdrop').trigger('click')
+    ]
+
+    for (const cancel of cancellations) {
+      const opener = await openChooser()
+      const dialog = wrapper.get('[role="dialog"]')
+      expect(dialog.text()).toContain('¿Quién ganó?')
+      expect(dialog.text()).toContain('Elige un bando para terminar la partida.')
+      expect(dialog.element.contains(document.activeElement)).toBe(true)
+
+      await cancel()
+      await flushPromises()
+      expect(wrapper.find('[role="dialog"]').exists()).toBe(false)
+      expect(document.activeElement).toBe(opener)
+    }
+
+    expect(store.phase).toBe('day')
+    expect(audioMocks.playCue).not.toHaveBeenCalled()
+    wrapper.unmount()
+  })
+
+  it.each(ENDINGS)('announces $outcome once, keeps it on reload and restarts', async (ending) => {
+    vi.useFakeTimers()
+    const { pinia, store, wrapper, chooseWinner } = openDay()
+    audioMocks.playCue.mockClear()
+    audioMocks.playSfx.mockClear()
+    audioMocks.stopNarration.mockClear()
+    audioMocks.playAmbient.mockClear()
+
+    await chooseWinner(ending.choice)
+
+    const expectResult = (view: VueWrapper) => {
+      const heading = view.findAll('h2').find((item) => item.text() === ending.title)
+      expect(heading).toBeDefined()
+      expect(view.text()).toContain(ending.message)
+      expect(view.text()).toContain('Fin de partida')
+      expect(view.text()).toContain('Player 4')
+      expect(view.find('[role="dialog"]').exists()).toBe(false)
+      expect(view.find('[data-testid="start-night-button"]').exists()).toBe(false)
+      expect(view.find('[data-testid="declare-victory-button"]').exists()).toBe(false)
+      expect(view.get('[data-backdrop-sky]').attributes('data-backdrop-sky')).toBe(ending.ambient)
+      return heading?.element
+    }
+
+    expect(store.phase).toBe(ending.outcome)
+    expect(document.activeElement).toBe(expectResult(wrapper))
+    expect(audioMocks.playCue).toHaveBeenCalledExactlyOnceWith(ending.outcome)
+    expect(audioMocks.stopNarration).not.toHaveBeenCalled()
+    expect(audioMocks.playAmbient).toHaveBeenLastCalledWith(ending.ambient)
+    await vi.advanceTimersByTimeAsync(600_000)
+    expect(audioMocks.playSfx).not.toHaveBeenCalled()
+
+    wrapper.unmount()
+    audioMocks.playCue.mockClear()
+    audioMocks.playAmbient.mockClear()
+    const reloaded = mount(App, { global: { plugins: [pinia] } })
+    expectResult(reloaded)
+    expect(audioMocks.playAmbient).toHaveBeenLastCalledWith(ending.ambient)
+    expect(audioMocks.playCue).not.toHaveBeenCalled()
+
+    audioMocks.stopNarration.mockClear()
+    await reloaded.get('[data-testid="new-game-button"]').trigger('click')
+    await reloaded.get(`[data-testid="${ending.restart}"]`).trigger('click')
+    await flushPromises()
+    expect(audioMocks.stopNarration).toHaveBeenCalled()
+    expect(store.phase).toBe('lobby')
+    expect(store.players).toHaveLength(ending.remaining)
+    expect(reloaded.text()).not.toContain(ending.title)
+    reloaded.unmount()
+  })
+
+  it.each(ENDINGS)('shows the $outcome result while muted', async (ending) => {
+    const { wrapper, click, chooseWinner } = openDay()
+    await click('mute-toggle')
+    await chooseWinner(ending.choice)
+
+    expect(wrapper.get('[data-testid="mute-toggle"]').attributes('aria-pressed')).toBe('true')
+    expect(wrapper.text()).toContain(ending.title)
+    expect(wrapper.text()).toContain(ending.message)
+    wrapper.unmount()
+  })
+
+  it('plays nothing when the saved phase is invalid', async () => {
+    vi.useFakeTimers()
+    localStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify({ phase: 'victory-nobody', players: [], nightNumber: 1 })
+    )
+    const pinia = createPinia()
+    const wrapper = mount(App, { global: { plugins: [pinia] } })
+    await vi.advanceTimersByTimeAsync(600_000)
+
+    expect(useGameStore(pinia).phase).toBe('lobby')
+    expect(audioMocks.playCue).not.toHaveBeenCalled()
+    expect(audioMocks.playSfx).not.toHaveBeenCalled()
     wrapper.unmount()
   })
 

@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
+import { toRaw } from 'vue'
 import { SALEM_CHARACTERS } from '@/data/characters'
 import { STORAGE_KEY, useGameStore } from '@/stores/gameStore'
 import type { CharacterId } from '@/types/game'
@@ -517,5 +518,57 @@ describe('useGameStore', () => {
       expect(fresh.nightNumber).toBe(0)
       expect(fresh.nightTargetId).toBeNull()
     })
+  })
+})
+
+describe('declareVictory', () => {
+  beforeEach(() => {
+    localStorage.clear()
+    setActivePinia(createPinia())
+  })
+
+  function setupDayGame() {
+    const store = setupDawnGame()
+    expect(store.completeDawn().ok).toBe(true)
+    return store
+  }
+
+  it.each(['victory-villagers', 'victory-witches'] as const)(
+    'ends the game from day as %s, persists it and blocks further play',
+    (outcome) => {
+      const store = setupDayGame()
+      const roster = structuredClone(toRaw(store.players))
+
+      expect(store.declareVictory(outcome).ok).toBe(true)
+      expect(store.startNight().ok).toBe(false)
+      expect(store.declareVictory(outcome).ok).toBe(false)
+
+      setActivePinia(createPinia())
+      const restored = useGameStore()
+      expect(restored.phase).toBe(outcome)
+      expect(restored.players).toEqual(roster)
+
+      restored.restartWithPlayers()
+      expect(restored.phase).toBe('lobby')
+      expect(restored.players).toHaveLength(roster.length)
+    }
+  )
+
+  it('only allows a declaration during the day', () => {
+    const store = setupDawnGame()
+    const result = store.declareVictory('victory-witches')
+
+    expect(result.ok).toBe(false)
+    expect(result.error).toBeTruthy()
+    expect(store.phase).toBe('dawn')
+  })
+
+  it('rejects a stored state with an unknown phase', () => {
+    localStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify({ phase: 'victory', players: storedPlayers(), nightNumber: 1 })
+    )
+
+    expect(useGameStore().phase).toBe('lobby')
   })
 })

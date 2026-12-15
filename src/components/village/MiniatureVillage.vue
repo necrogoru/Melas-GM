@@ -18,7 +18,9 @@ const PHASE_SKY_MAP: Record<GamePhase, SkyMood> = {
   'night-witches': 'night',
   'night-constable': 'night',
   'night-confession': 'night',
-  reveal: 'day'
+  reveal: 'day',
+  'victory-villagers': 'day',
+  'victory-witches': 'night'
 }
 
 const SKY_BANDS: Record<SkyMood, readonly string[]> = {

@@ -157,7 +157,9 @@ describe('MiniatureVillage', () => {
       { phase: 'night-witches', expectedSky: 'night' },
       { phase: 'night-constable', expectedSky: 'night' },
       { phase: 'night-confession', expectedSky: 'night' },
-      { phase: 'reveal', expectedSky: 'day' }
+      { phase: 'reveal', expectedSky: 'day' },
+      { phase: 'victory-villagers', expectedSky: 'day' },
+      { phase: 'victory-witches', expectedSky: 'night' }
     ]
 
     for (const { phase, expectedSky } of cases) {
