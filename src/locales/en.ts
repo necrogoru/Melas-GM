@@ -1,0 +1,283 @@
+import type { LocaleMessages } from '@/locales/types'
+import { MAX_PLAYERS, MIN_PLAYERS } from '@/stores/gameStore'
+
+export const en: LocaleMessages = {
+  app: {
+    title: 'Salem 1692',
+    documentTitle: 'Salem 1692 · Game Master'
+  },
+  common: {
+    close: 'Close',
+    yes: 'YES',
+    no: 'NO',
+    playersCount: (count) => (count === 1 ? '1 player' : `${String(count)} players`),
+    playersProgress: (count, max) => `${String(count)} / ${String(max)} players`
+  },
+  audio: {
+    speaking: 'Game Master speaking…',
+    paused: 'Audio paused',
+    replay: 'Replay audio'
+  },
+  header: {
+    wakeActive: 'Screen active',
+    wakeUnsupported: 'No Wake Lock',
+    wakeStandard: 'Standard screen',
+    wakeStandby: 'Standby',
+    enterFullscreen: 'Fullscreen',
+    exitFullscreen: 'Exit fullscreen'
+  },
+  settings: {
+    title: 'Settings',
+    languageLabel: 'Language',
+    soundLabel: 'Audio',
+    soundToggleLabel: 'Toggle audio',
+    openGuide: 'Game guide'
+  },
+  phases: {
+    lobby: 'Lobby',
+    gathering: 'Preparing Dawn',
+    dawn: 'Dawn',
+    day: 'Day in Salem',
+    night: (nightNumber) => `Night ${String(nightNumber)}`,
+    reveal: (nightNumber) => `Daybreak · Night ${String(nightNumber)}`,
+    gameOver: 'Game over'
+  },
+  gameMaster: {
+    gatheringTitle: 'Town gathered',
+    gatheringHint: 'Review the participants before closing eyes and starting Dawn.',
+    startDawn: 'Start Dawn',
+    dayTitle: 'Day in Salem',
+    dayHint: 'The town debates, draws cards, and plays accusations at the table. When night falls, continue here.',
+    startNight: 'Night falls',
+    declareVictory: 'Declare victory',
+    newGame: 'New game',
+    inProgressBadge: 'In progress',
+    inProgressHint: 'Follow the on-screen instructions to continue the round.',
+    restartTitle: 'Play again with this group?',
+    restartReviewHint: 'When reviewing, you keep the names. You can change characters.',
+    restartDiscardHint: 'Returning to the start discards the group.',
+    restartReviewAction: 'Yes, review characters',
+    restartEmptyAction: 'No, back to start'
+  },
+  lobby: {
+    registrationTitle: 'Player registration',
+    reviewTitle: 'Review characters',
+    registrationHint: (min, max) =>
+      `Register between ${String(min)} and ${String(max)} players with unique Salem characters.`,
+    reviewHint: 'Fixed names · Change characters',
+    playerNameLabel: 'Player name',
+    playerNamePlaceholder: 'e.g. Ana',
+    selectedCharacter: (name) => `Character: ${name}`,
+    chooseCharacter: 'Choose character',
+    addPlayer: 'Add player',
+    change: 'Change',
+    changeCharacterAria: (name) => `Change character for ${name}`,
+    remove: 'Remove',
+    removePlayerAria: (name) => `Remove ${name}`,
+    emptyPlayers: 'No players registered yet.',
+    welcomeTitle: 'Welcome message',
+    welcomeHint: 'Next game only.',
+    welcomeToggleLabel: 'Play welcome message',
+    play: 'Play',
+    pickerTitle: 'Choose your character',
+    takenBadge: 'Taken',
+    selectedBadge: 'Selected'
+  },
+  guide: {
+    title: 'Salem 1692 Guide',
+    townGoalBadge: 'Town: reveal Witches',
+    witchesGoalBadge: 'Witches: eliminate Town',
+    dawnHeading: '1. Dawn (setup)',
+    dawnBody: [
+      'The ',
+      { text: 'Constable', tone: 'strong' },
+      ' is a face-down Tryal card dealt at setup (they do not wake at Dawn). Everyone closes their eyes; the Witches wake silently, recognize one another, and place the ',
+      { text: 'Black Cat', tone: 'strong' },
+      ' on the table to mark who starts the game.'
+    ],
+    tableAriaLabel: 'Official witch count by player count',
+    tablePlayersHeader: 'Players',
+    tableWitchCardsHeader: 'Witch Cards',
+    tableDawnWitchesHeader: 'Dawn Witches',
+    dayHeading: '2. Day & the 5 Laws',
+    dayRules: [
+      [
+        'On your turn: ',
+        { text: 'draw 2 cards', tone: 'strong' },
+        ' or ',
+        { text: 'play cards', tone: 'strong' },
+        ' on others.'
+      ],
+      [
+        'At ',
+        { text: '7 accusations', tone: 'strong' },
+        ' (red cards), a Tryal card is revealed.'
+      ],
+      [
+        'You may never play cards or the ',
+        { text: 'gavel', tone: 'strong' },
+        ' on yourself.'
+      ],
+      ['When eliminated, you get 3 last words and then remain silent.']
+    ],
+    nightHeading: '3. Night',
+    nightRules: [
+      [
+        { text: 'Witches:', tone: 'strong' },
+        ' open their eyes and place the Kill card on their victim.'
+      ],
+      [
+        { text: 'Constable:', tone: 'strong' },
+        ' if their Tryal card is still hidden in play, they place the ',
+        { text: 'gavel', tone: 'strong' },
+        ' to protect another player (never themselves).'
+      ],
+      [
+        { text: 'Confession:', tone: 'strong' },
+        ' everyone wakes; before revealing, anyone who wishes may ',
+        { text: 'Confess', tone: 'em' },
+        ' by flipping 1 Tryal card to save themselves tonight.'
+      ],
+      [
+        { text: 'Reveal:', tone: 'strong' },
+        ' the Kill card is revealed (saved by gavel, Confession, or Asylum); if they die, they speak 3 last words and the discard pile is shuffled with the Night card at the bottom of the deck.'
+      ]
+    ],
+    fullRulesLink: 'View full rules (Ultra BoardGames) ↗',
+    acknowledge: 'Got it'
+  },
+  dawn: {
+    title: 'Dawn · Witches',
+    instructions:
+      'Everyone close your eyes. Witches, open your eyes in silence, recognize each other, and place the Black Cat on the table. When finished, close your eyes and press the button to wake the town.',
+    wakeTown: 'Wake the town'
+  },
+  night: {
+    witchesTitle: (nightNumber) => `Night ${String(nightNumber)} · Witches`,
+    constableTitle: (nightNumber) => `Night ${String(nightNumber)} · Constable`,
+    confessionTitle: (nightNumber) => `Night ${String(nightNumber)} · Confession`,
+    witchesIntro:
+      'Night has fallen. Everyone close your eyes. Witches, wake in silence and select your victim.',
+    constableIntro:
+      'The witches close their eyes. Constable, if your card is still hidden in play, wake up and place the gavel on another player (never on yourself).',
+    confessionIntro:
+      'The Constable closes their eyes. Town of Salem, everyone wake up. Before revealing the victim, anyone who wishes to confess may flip 1 Tryal card to save themselves tonight.',
+    targetPrompt: 'Choose tonight\'s victim:',
+    next: 'Next',
+    reveal: 'Reveal',
+    constableWaiting: (seconds) => `Waiting for narration (${String(seconds)} s)`,
+    constableAdvancing: (seconds) => `Advancing in ${String(seconds)} s`
+  },
+  reveal: {
+    title: (nightNumber) => `Daybreak · Night ${String(nightNumber)}`,
+    outcomeBadge: 'Night resolution',
+    noTarget: 'No victim was selected tonight',
+    fateLabel: 'Victim\'s fate',
+    fateSavedBadge: 'Alive',
+    fateDiedBadge: 'Eliminated',
+    fateUnmarkedBadge: 'Unmarked',
+    markSaved: 'Saved',
+    markDied: 'Dies',
+    rule1:
+      'If the victim has the Constable\'s gavel, confessed tonight, or is in the Asylum, they are saved.',
+    rule2: 'If they die, they reveal their Tryal cards and speak their three last words.',
+    rule3:
+      'Shuffle the discard pile together with the Night card at the bottom of the deck before continuing.',
+    continueToDay: 'Continue to day'
+  },
+  village: {
+    sceneLabel: 'Village of Salem 1692',
+    emptySquare: 'Salem\'s square awaits the villagers.',
+    spriteAlive: 'alive',
+    spriteDead: 'eliminated',
+    spriteBlackCatAria: ', Black Cat bearer',
+    blackCatBadge: 'Black Cat',
+    eliminatedStatus: 'Eliminated',
+    startTransitionAria: 'The game begins in Salem 1692',
+    startTransitionBadge: 'Dawn approaches',
+    startTransitionSubtitle: 'The town gathers before Dawn',
+    startTransitionHint: 'Tap or press Escape to continue',
+    victoryDialogTitle: 'Who won?',
+    victoryDialogHint: 'Choose a side to end the game.',
+    victoryChooseTown: 'The town',
+    victoryChooseWitches: 'The witches',
+    villagersWinTitle: 'The town wins!',
+    villagersWinMessage: 'Salem is free from the witches.',
+    witchesWinTitle: 'The witches win!',
+    witchesWinMessage: 'Oh, if only you could see your faces! Salem is ours!'
+  },
+  characters: {
+    'abigail-williams': {
+      roleHint: 'Accuser',
+      ability: 'Her suspicions ignite the town\'s trials.'
+    },
+    'cotton-mather': {
+      roleHint: 'Preacher',
+      ability: 'His fervor guides the witch hunt in Salem.'
+    },
+    'george-burroughs': {
+      roleHint: 'Former Minister',
+      ability: 'Withstands accusations with steady resolve.'
+    },
+    'giles-corey': {
+      roleHint: 'Farmer',
+      ability: 'Keeps silent even under the greatest pressure.'
+    },
+    'john-proctor': {
+      roleHint: 'Innkeeper',
+      ability: 'Challenges the hysteria with plain speech.'
+    },
+    'martha-corey': {
+      roleHint: 'Devout',
+      ability: 'Questions the evidence without fear of the court.'
+    },
+    'mary-warren': {
+      roleHint: 'Servant',
+      ability: 'Wavers between the truth and peer pressure.'
+    },
+    'rebecca-nurse': {
+      roleHint: 'Matriarch',
+      ability: 'Her reputation commands respect across the village.'
+    },
+    'samuel-parris': {
+      roleHint: 'Reverend',
+      ability: 'Watches every move from the pulpit.'
+    },
+    'sarah-good': {
+      roleHint: 'Wanderer',
+      ability: 'Survives on the margins of idle gossip.'
+    },
+    tituba: {
+      roleHint: 'Healer',
+      ability: 'Knows the secrets whispered by the night.'
+    },
+    'william-phips': {
+      roleHint: 'Governor',
+      ability: 'His authority can sway any verdict.'
+    }
+  },
+  errors: {
+    lobbyOnlyRegister: 'You can only register players in the lobby.',
+    missingPlayerName: 'Enter the player\'s name.',
+    missingCharacter: 'Choose a Salem character.',
+    maxPlayersReached: `The maximum is ${String(MAX_PLAYERS)} players.`,
+    invalidCharacter: 'Invalid character.',
+    characterAlreadyTaken: 'That character has already been chosen.',
+    lobbyOnlyChangeCharacter: 'You can only change characters in the lobby.',
+    invalidPlayerOrCharacter: 'Invalid player or character.',
+    playerCountOutOfRange: `Between ${String(MIN_PLAYERS)} and ${String(MAX_PLAYERS)} players are needed to start.`,
+    dawnOnlyAfterGathering: 'Dawn can only start after gathering the town.',
+    dawnNotActive: 'Dawn is not active.',
+    nightOnlyFromDay: 'Night can only start from day.',
+    targetOnlyDuringWitches: 'You can only choose the victim during the witches\' turn.',
+    playerNotFound: 'Player not found.',
+    cannotTargetEliminated: 'You cannot choose an eliminated player.',
+    noActiveNightStep: 'There is no active night step to advance.',
+    selectWitchTargetBeforeContinue: 'Select the witches\' victim before continuing.',
+    fateOnlyDuringReveal: 'You can only mark the fate during the reveal.',
+    noVictimToMark: 'There is no victim to mark.',
+    noActiveReveal: 'There is no active reveal.',
+    markVictimFateBeforeContinue: 'Mark whether the victim is saved or dies before continuing.',
+    victoryOnlyDuringDay: 'You can only declare victory during the day.'
+  }
+}

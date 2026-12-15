@@ -106,8 +106,8 @@ function parsePersistedState(raw: string): PersistedGameState | null {
 }
 
 function loadPersistedState(): PersistedGameState | null {
-  if (typeof localStorage === 'undefined') return null
   try {
+    if (typeof localStorage === 'undefined') return null
     const raw = localStorage.getItem(STORAGE_KEY)
     return raw ? parsePersistedState(raw) : null
   } catch {
@@ -116,8 +116,8 @@ function loadPersistedState(): PersistedGameState | null {
 }
 
 function savePersistedState(state: PersistedGameState): void {
-  if (typeof localStorage === 'undefined') return
   try {
+    if (typeof localStorage === 'undefined') return
     localStorage.setItem(STORAGE_KEY, JSON.stringify(state))
   } catch {
     // Ignore storage quota or privacy-mode errors
@@ -125,8 +125,8 @@ function savePersistedState(state: PersistedGameState): void {
 }
 
 function clearPersistedState(): void {
-  if (typeof localStorage === 'undefined') return
   try {
+    if (typeof localStorage === 'undefined') return
     localStorage.removeItem(STORAGE_KEY)
   } catch {
     // Ignore storage access errors
@@ -180,26 +180,26 @@ export const useGameStore = defineStore('gameStore', () => {
 
   function addPlayer(name: string, characterId: CharacterId): ActionResult {
     if (phase.value !== 'lobby') {
-      return { ok: false, error: 'Solo puedes registrar jugadores en la sala inicial.' }
+      return { ok: false, error: 'lobbyOnlyRegister' }
     }
 
     const trimmedName = name.trim()
     if (!trimmedName) {
-      return { ok: false, error: 'Ingresa el nombre del jugador.' }
+      return { ok: false, error: 'missingPlayerName' }
     }
 
     if (players.value.length >= MAX_PLAYERS) {
-      return { ok: false, error: `El máximo es de ${String(MAX_PLAYERS)} jugadores.` }
+      return { ok: false, error: 'maxPlayersReached' }
     }
 
     const characterExists = SALEM_CHARACTERS.some((character) => character.id === characterId)
     if (!characterExists) {
-      return { ok: false, error: 'Personaje inválido.' }
+      return { ok: false, error: 'invalidCharacter' }
     }
 
     const isTaken = players.value.some((player) => player.characterId === characterId)
     if (isTaken) {
-      return { ok: false, error: 'Ese personaje ya fue elegido.' }
+      return { ok: false, error: 'characterAlreadyTaken' }
     }
 
     players.value.push({
@@ -219,14 +219,14 @@ export const useGameStore = defineStore('gameStore', () => {
 
   function updatePlayerCharacter(playerId: string, characterId: CharacterId): ActionResult {
     if (phase.value !== 'lobby') {
-      return { ok: false, error: 'Solo puedes cambiar personajes en la sala inicial.' }
+      return { ok: false, error: 'lobbyOnlyChangeCharacter' }
     }
     const player = players.value.find((entry) => entry.id === playerId)
     if (!player || !VALID_CHARACTER_IDS.has(characterId)) {
-      return { ok: false, error: 'Jugador o personaje inválido.' }
+      return { ok: false, error: 'invalidPlayerOrCharacter' }
     }
     if (players.value.some((entry) => entry.id !== playerId && entry.characterId === characterId)) {
-      return { ok: false, error: 'Ese personaje ya fue elegido.' }
+      return { ok: false, error: 'characterAlreadyTaken' }
     }
     player.characterId = characterId
     return { ok: true }
@@ -236,7 +236,7 @@ export const useGameStore = defineStore('gameStore', () => {
     if (!canStartGame.value) {
       return {
         ok: false,
-        error: `Se necesitan entre ${String(MIN_PLAYERS)} y ${String(MAX_PLAYERS)} jugadores para comenzar.`
+        error: 'playerCountOutOfRange'
       }
     }
 
@@ -250,7 +250,7 @@ export const useGameStore = defineStore('gameStore', () => {
 
   function startDawn(): ActionResult {
     if (phase.value !== 'gathering') {
-      return { ok: false, error: 'El Alba solo puede iniciar después de reunir al pueblo.' }
+      return { ok: false, error: 'dawnOnlyAfterGathering' }
     }
 
     phase.value = 'dawn'
@@ -260,7 +260,7 @@ export const useGameStore = defineStore('gameStore', () => {
 
   function completeDawn(): ActionResult {
     if (phase.value !== 'dawn') {
-      return { ok: false, error: 'El Alba no está activo.' }
+      return { ok: false, error: 'dawnNotActive' }
     }
 
     phase.value = 'day'
@@ -270,7 +270,7 @@ export const useGameStore = defineStore('gameStore', () => {
 
   function startNight(): ActionResult {
     if (phase.value !== 'day') {
-      return { ok: false, error: 'La noche solo puede iniciar desde el día.' }
+      return { ok: false, error: 'nightOnlyFromDay' }
     }
 
     nightNumber.value += 1
@@ -283,15 +283,15 @@ export const useGameStore = defineStore('gameStore', () => {
 
   function selectNightTarget(playerId: string): ActionResult {
     if (phase.value !== 'night-witches') {
-      return { ok: false, error: 'Solo puedes elegir a la víctima durante el turno de las brujas.' }
+      return { ok: false, error: 'targetOnlyDuringWitches' }
     }
 
     const target = players.value.find((player) => player.id === playerId)
     if (!target) {
-      return { ok: false, error: 'Jugador no encontrado.' }
+      return { ok: false, error: 'playerNotFound' }
     }
     if (!target.alive) {
-      return { ok: false, error: 'No puedes elegir a un jugador eliminado.' }
+      return { ok: false, error: 'cannotTargetEliminated' }
     }
 
     nightTargetId.value = target.id
@@ -301,11 +301,11 @@ export const useGameStore = defineStore('gameStore', () => {
   function advanceNightStep(): ActionResult {
     const nextPhase = NEXT_NIGHT_PHASE[phase.value]
     if (!nextPhase) {
-      return { ok: false, error: 'No hay un paso nocturno activo para avanzar.' }
+      return { ok: false, error: 'noActiveNightStep' }
     }
 
     if (phase.value === 'night-witches' && !nightTargetPlayer.value) {
-      return { ok: false, error: 'Selecciona a la víctima de las brujas antes de continuar.' }
+      return { ok: false, error: 'selectWitchTargetBeforeContinue' }
     }
 
     phase.value = nextPhase
@@ -315,12 +315,12 @@ export const useGameStore = defineStore('gameStore', () => {
 
   function setNightTargetFate(fate: NightTargetFate): ActionResult {
     if (phase.value !== 'reveal') {
-      return { ok: false, error: 'Solo puedes marcar el destino durante la revelación.' }
+      return { ok: false, error: 'fateOnlyDuringReveal' }
     }
 
     const target = nightTargetPlayer.value
     if (!target) {
-      return { ok: false, error: 'No hay una víctima que marcar.' }
+      return { ok: false, error: 'noVictimToMark' }
     }
 
     nightTargetFate.value = fate
@@ -330,11 +330,11 @@ export const useGameStore = defineStore('gameStore', () => {
 
   function proceedToDay(): ActionResult {
     if (phase.value !== 'reveal') {
-      return { ok: false, error: 'No hay una revelación activa.' }
+      return { ok: false, error: 'noActiveReveal' }
     }
 
     if (nightTargetPlayer.value && nightTargetFate.value === null) {
-      return { ok: false, error: 'Marca si la víctima se salva o muere antes de continuar.' }
+      return { ok: false, error: 'markVictimFateBeforeContinue' }
     }
 
     nightTargetId.value = null
@@ -345,7 +345,7 @@ export const useGameStore = defineStore('gameStore', () => {
 
   function declareVictory(outcome: VictoryPhase): ActionResult {
     if (phase.value !== 'day') {
-      return { ok: false, error: 'Solo puedes declarar la victoria durante el día.' }
+      return { ok: false, error: 'victoryOnlyDuringDay' }
     }
 
     phase.value = outcome

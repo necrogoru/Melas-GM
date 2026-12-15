@@ -1,0 +1,160 @@
+<script setup lang="ts">
+import { useId } from 'vue'
+import SalButton from '@/components/sal-ui/SalButton.vue'
+import SalModal from '@/components/sal-ui/SalModal.vue'
+import SalToggleButton from '@/components/sal-ui/SalToggleButton.vue'
+import { useLocale } from '@/composables/game/useLocale'
+import { LOCALE_OPTIONS } from '@/locales'
+
+const open = defineModel<boolean>('open', { default: false })
+const audioEnabled = defineModel<boolean>('audioEnabled', { required: true })
+
+const emit = defineEmits<{
+  'open-guide': []
+}>()
+
+const { locale, messages, setLocale } = useLocale()
+const languageHeadingId = useId()
+</script>
+
+<template>
+  <SalModal
+    v-model:open="open"
+    :title="messages.settings.title"
+    manage-focus>
+    <div class="game-settings">
+      <div class="game-settings__language">
+        <p
+          :id="languageHeadingId"
+          class="game-settings__label">
+          {{ messages.settings.languageLabel }}
+        </p>
+
+        <div
+          class="game-settings__language-list"
+          role="group"
+          :aria-labelledby="languageHeadingId">
+          <SalButton
+            v-for="option in LOCALE_OPTIONS"
+            :key="option.code"
+            variant="secondary"
+            size="md"
+            block
+            :lang="option.code"
+            :aria-pressed="locale === option.code"
+            :data-testid="`locale-option-${option.code}`"
+            @click="setLocale(option.code)">
+            <svg
+              v-if="locale === option.code"
+              width="16"
+              height="16"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2.5"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true">
+              <polyline points="20 6 9 17 4 12" />
+            </svg>
+
+            <span>{{ option.label }}</span>
+          </SalButton>
+        </div>
+      </div>
+
+      <div class="game-settings__sound">
+        <span class="game-settings__sound-label">
+          {{ messages.settings.soundLabel }}
+        </span>
+
+        <SalToggleButton
+          v-model="audioEnabled"
+          :label="messages.settings.soundToggleLabel"
+          data-testid="mute-toggle" />
+      </div>
+    </div>
+
+    <template #footer>
+      <SalButton
+        variant="secondary"
+        size="md"
+        block
+        data-testid="rules-button"
+        @click="emit('open-guide')">
+        <svg
+          width="16"
+          height="16"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          aria-hidden="true">
+          <circle
+            cx="12"
+            cy="12"
+            r="10" />
+
+          <line
+            x1="12"
+            y1="16"
+            x2="12"
+            y2="12" />
+
+          <line
+            x1="12"
+            y1="8"
+            x2="12.01"
+            y2="8" />
+        </svg>
+
+        <span>{{ messages.settings.openGuide }}</span>
+      </SalButton>
+    </template>
+  </SalModal>
+</template>
+
+<style scoped>
+.game-settings {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sal-space-4);
+}
+
+.game-settings__language {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sal-space-2);
+}
+
+.game-settings__label {
+  margin: 0;
+  font-family: var(--sal-font-mono);
+  font-size: var(--sal-font-size-sm);
+  font-weight: var(--sal-font-weight-bold);
+  color: var(--sal-text-secondary);
+  text-align: left;
+}
+
+.game-settings__language-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sal-space-2);
+}
+
+.game-settings__sound {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sal-space-4);
+}
+
+.game-settings__sound-label {
+  font-family: var(--sal-font-mono);
+  font-size: var(--sal-font-size-sm);
+  font-weight: var(--sal-font-weight-bold);
+  color: var(--sal-text-primary);
+}
+</style>

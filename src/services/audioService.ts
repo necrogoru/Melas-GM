@@ -1,14 +1,12 @@
-export type AudioCueId =
-  | 'welcome'
-  | 'dawn-witches'
-  | 'dawn-village'
-  | 'night-witches'
-  | 'night-constable'
-  | 'night-confession'
-  | 'reveal-night'
-  | 'reveal-witch-history'
-  | 'victory-villagers'
-  | 'victory-witches'
+import { useLocale } from '@/composables/game/useLocale'
+import {
+  getNarrationFallbackText,
+  SPEECH_LANG_BY_LOCALE,
+  type NarrationCueId,
+  type NarrationLocale
+} from '@/locales/narration'
+
+export type AudioCueId = NarrationCueId
 
 export type AmbientTrackId = 'welcome' | 'day' | 'night'
 
@@ -38,53 +36,14 @@ export const SFX_TRACKS: Record<SfxId, string> = {
   'witch-laugh': '/audio/sfx-witch-laugh.mp3'
 }
 
-export const AUDIO_CUES: Record<AudioCueId, AudioCueDefinition> = {
-  welcome: {
-    src: '/audio/welcome.mp3',
-    fallbackText:
-      'Bienvenidos a Salem. Durante El Alba y la noche, las brujas usarán el teléfono para avanzar y elegir a su víctima. Alguacil, tú no debes tocar el teléfono: durante la noche, protege a otro jugador colocando el martillo sobre él.'
-  },
-  'dawn-village': {
-    src: '/audio/dawn-village.mp3',
-    fallbackText: 'Pueblo de Salem, despierten y abran los ojos.'
-  },
-  'dawn-witches': {
-    src: '/audio/dawn-witches.mp3',
-    fallbackText:
-      'El alba cae sobre Salem. Todos cierren los ojos. Brujas, abran los ojos, reconózcanse en silencio y coloquen el Gato Negro sobre la mesa.'
-  },
-  'night-witches': {
-    src: '/audio/night-witches.mp3',
-    fallbackText:
-      'Llegó la noche a Salem. Todos cierren los ojos. Brujas, despierten en silencio y seleccionen a su víctima en la aplicación.'
-  },
-  'night-constable': {
-    src: '/audio/night-constable.mp3',
-    fallbackText:
-      'Las brujas vuelven a dormir. Alguacil, si sigues en juego, despierta y coloca el martillo sobre otro jugador.'
-  },
-  'night-confession': {
-    src: '/audio/night-confession.mp3',
-    fallbackText:
-      'El Alguacil cierra los ojos. Pueblo de Salem, despierten todos. Antes de revelar la víctima, pueden confesar volteando una carta de Juicio para salvarse esta noche.'
-  },
-  'reveal-night': {
-    src: '/audio/reveal-night.mp3',
-    fallbackText:
-      'Es momento de revelar a la víctima elegida esta noche. Comprueben si fue salvada por el martillo, una confesión o el asilo; si muere, pronuncia sus tres últimas palabras.'
-  },
-  'reveal-witch-history': {
-    src: '/audio/reveal-witch-history.mp3',
-    fallbackText:
-      'Antes de tus tres últimas palabras, revela si en algún momento de la partida fuiste bruja.'
-  },
-  'victory-villagers': {
-    src: '/audio/victory-villagers.mp3',
-    fallbackText: '¡Gana el pueblo! Salem se ha librado de las brujas.'
-  },
-  'victory-witches': {
-    src: '/audio/victory-witches.mp3',
-    fallbackText: '¡Ganan las brujas! ¡Ay, si vieran sus caras! ¡Salem es nuestra!'
+function getAudioCueSrc(cueId: AudioCueId, locale: NarrationLocale): string {
+  return locale === 'es' ? `/audio/${cueId}.mp3` : `/audio/${locale}/${cueId}.mp3`
+}
+
+function getAudioCue(cueId: AudioCueId, locale: NarrationLocale): AudioCueDefinition {
+  return {
+    src: getAudioCueSrc(cueId, locale),
+    fallbackText: getNarrationFallbackText(locale, cueId)
   }
 }
 
@@ -114,6 +73,7 @@ let fallbackFailures = 0
 let fallbackExhausted = false
 let dayLoadTimer: ReturnType<typeof setTimeout> | null = null
 let activeNarrationAudio: HTMLAudioElement | null = null
+let activeNarrationCleanup: (() => void) | null = null
 let muted = false
 let narrating = false
 let narrationGeneration = 0
@@ -453,16 +413,24 @@ function playAudioFile(src: string, generation: number): Promise<boolean> {
       if (activeNarrationAudio === audio) {
         activeNarrationAudio = null
       }
+      if (activeNarrationCleanup === cancel) {
+        activeNarrationCleanup = null
+      }
       resolve(played)
     }
 
-    const onEnded = () => {
-      finish(true) 
-    }
-    const onError = () => {
-      finish(false) 
+    const cancel = () => {
+      finish(true)
     }
 
+    const onEnded = () => {
+      finish(true)
+    }
+    const onError = () => {
+      finish(false)
+    }
+
+    activeNarrationCleanup = cancel
     audio.addEventListener('ended', onEnded)
     audio.addEventListener('error', onError)
 
@@ -482,7 +450,7 @@ function getSpeechSynthesis(): SpeechSynthesis | null {
   return synthesis ?? null
 }
 
-function speakSpanish(text: string, generation: number): Promise<void> {
+function speakText(text: string, lang: string, generation: number): Promise<void> {
   const synthesis = getSpeechSynthesis()
   if (!synthesis || typeof SpeechSynthesisUtterance === 'undefined') {
     return Promise.resolve()
@@ -495,7 +463,7 @@ function speakSpanish(text: string, generation: number): Promise<void> {
     }
 
     const utterance = new SpeechSynthesisUtterance(text)
-    utterance.lang = 'es-ES'
+    utterance.lang = lang
     utterance.rate = 0.95
 
     let settled = false
@@ -504,9 +472,13 @@ function speakSpanish(text: string, generation: number): Promise<void> {
       settled = true
       utterance.removeEventListener('end', finish)
       utterance.removeEventListener('error', finish)
+      if (activeNarrationCleanup === finish) {
+        activeNarrationCleanup = null
+      }
       resolve()
     }
 
+    activeNarrationCleanup = finish
     utterance.addEventListener('end', finish)
     utterance.addEventListener('error', finish)
 
@@ -519,7 +491,8 @@ export async function playCue(cueId: AudioCueId, customText?: string): Promise<v
 
   stopNarration()
   const generation = narrationGeneration
-  const cue = AUDIO_CUES[cueId]
+  const locale = useLocale().locale.value
+  const cue = getAudioCue(cueId, locale)
 
   narrating = true
   syncAmbientVolume()
@@ -527,7 +500,7 @@ export async function playCue(cueId: AudioCueId, customText?: string): Promise<v
   try {
     const playedMp3 = await playAudioFile(cue.src, generation)
     if (!playedMp3 && generation === narrationGeneration && !isMuted()) {
-      await speakSpanish(customText ?? cue.fallbackText, generation)
+      await speakText(customText ?? cue.fallbackText, SPEECH_LANG_BY_LOCALE[locale], generation)
     }
   } finally {
     if (generation === narrationGeneration) {
@@ -550,6 +523,9 @@ export function stopNarration(): void {
   if (synthesis) {
     synthesis.cancel()
   }
+
+  activeNarrationCleanup?.()
+  activeNarrationCleanup = null
 
   narrating = false
   syncAmbientVolume()

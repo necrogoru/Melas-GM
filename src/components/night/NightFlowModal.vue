@@ -4,27 +4,34 @@ import SalBadge from '@/components/sal-ui/SalBadge.vue'
 import SalButton from '@/components/sal-ui/SalButton.vue'
 import SalCard from '@/components/sal-ui/SalCard.vue'
 import SalModal from '@/components/sal-ui/SalModal.vue'
+import { useLocale } from '@/composables/game/useLocale'
 import { SALEM_CHARACTERS } from '@/data/characters'
 import { playAmbient, playCue, stopNarration, type AudioCueId } from '@/services/audioService'
 import { useGameStore } from '@/stores/gameStore'
-import type { CharacterId, GamePhase } from '@/types/game'
+import type { CharacterId, GameErrorKey, GamePhase } from '@/types/game'
 
 const CONSTABLE_TIMER_SECONDS = 12
 
 const gameStore = useGameStore()
+const { messages, translateError } = useLocale()
 
 const isNarrating = ref(false)
 const activeCue = ref<AudioCueId | null>(null)
-const selectionError = ref<string | null>(null)
+const selectionErrorKey = ref<GameErrorKey | null>(null)
 const constableSecondsLeft = ref(CONSTABLE_TIMER_SECONDS)
 let constableIntervalId: ReturnType<typeof setInterval> | null = null
+let playbackGeneration = 0
 let isDisposed = false
+
+const selectionError = computed(() =>
+  selectionErrorKey.value ? translateError(selectionErrorKey.value) : null
+)
 
 const constableTimerLabel = computed(() => {
   if (isNarrating.value) {
-    return `Esperando fin de narración (${String(constableSecondsLeft.value)} s)`
+    return messages.value.night.constableWaiting(constableSecondsLeft.value)
   }
-  return `Avanzando automáticamente en ${String(constableSecondsLeft.value)} s`
+  return messages.value.night.constableAdvancing(constableSecondsLeft.value)
 })
 
 const characterNameById = new Map<CharacterId, string>(
@@ -43,10 +50,13 @@ const isNightOpen = computed(
 )
 
 const modalTitle = computed(() => {
-  const nightLabel = `Noche ${String(gameStore.nightNumber)}`
-  if (gameStore.phase === 'night-witches') return `${nightLabel} · Brujas`
-  if (gameStore.phase === 'night-constable') return `${nightLabel} · Alguacil`
-  return `${nightLabel} · Confesión`
+  if (gameStore.phase === 'night-witches') {
+    return messages.value.night.witchesTitle(gameStore.nightNumber)
+  }
+  if (gameStore.phase === 'night-constable') {
+    return messages.value.night.constableTitle(gameStore.nightNumber)
+  }
+  return messages.value.night.confessionTitle(gameStore.nightNumber)
 })
 
 function getNightCue(phase: GamePhase): AudioCueId | null {
@@ -57,6 +67,7 @@ function getNightCue(phase: GamePhase): AudioCueId | null {
 }
 
 async function playStepCue(cueId: AudioCueId): Promise<void> {
+  const generation = ++playbackGeneration
   activeCue.value = cueId
   isNarrating.value = true
   try {
@@ -64,16 +75,16 @@ async function playStepCue(cueId: AudioCueId): Promise<void> {
   } catch {
     // Audio playback failure must not block narration state or phase timer.
   } finally {
-    if (activeCue.value === cueId) {
+    if (generation === playbackGeneration) {
       isNarrating.value = false
-    }
-    if (
-      cueId === 'night-constable' &&
-      !isDisposed &&
-      gameStore.phase === 'night-constable' &&
-      constableIntervalId === null
-    ) {
-      startConstableTimer()
+      if (
+        cueId === 'night-constable' &&
+        !isDisposed &&
+        gameStore.phase === 'night-constable' &&
+        constableIntervalId === null
+      ) {
+        startConstableTimer()
+      }
     }
   }
 }
@@ -84,6 +95,7 @@ async function replayCue(): Promise<void> {
 }
 
 function stopAudio(): void {
+  playbackGeneration += 1
   stopNarration()
   isNarrating.value = false
 }
@@ -91,19 +103,19 @@ function stopAudio(): void {
 function handleSelectTarget(playerId: string): void {
   const result = gameStore.selectNightTarget(playerId)
   if (!result.ok) {
-    selectionError.value = result.error ?? null
+    selectionErrorKey.value = result.error ?? null
     return
   }
-  selectionError.value = null
+  selectionErrorKey.value = null
 }
 
 function handleAdvance(): void {
   const result = gameStore.advanceNightStep()
   if (!result.ok) {
-    selectionError.value = result.error ?? 'Selecciona a la víctima de las brujas antes de continuar.'
+    selectionErrorKey.value = result.error ?? 'selectWitchTargetBeforeContinue'
     return
   }
-  selectionError.value = null
+  selectionErrorKey.value = null
 }
 
 function stopConstableTimer(): void {
@@ -132,7 +144,7 @@ function startConstableTimer(): void {
 watch(
   () => gameStore.phase,
   (phase, previousPhase) => {
-    selectionError.value = null
+    selectionErrorKey.value = null
     stopConstableTimer()
     if (phase === 'night-constable') {
       constableSecondsLeft.value = CONSTABLE_TIMER_SECONDS
@@ -163,9 +175,11 @@ onScopeDispose(() => {
 
 <template>
   <SalModal
+    :key="gameStore.phase"
     :open="isNightOpen"
     :closable="false"
-    :title="modalTitle">
+    :title="modalTitle"
+    manage-focus>
     <div class="night-flow">
       <div class="night-flow__audio-bar">
         <div class="night-flow__audio-status">
@@ -176,7 +190,7 @@ onScopeDispose(() => {
           <SalBadge
             :tone="isNarrating ? 'accent' : 'neutral'"
             size="sm">
-            {{ isNarrating ? 'Game Master hablando…' : 'Audio en pausa' }}
+            {{ isNarrating ? messages.audio.speaking : messages.audio.paused }}
           </SalBadge>
         </div>
 
@@ -184,7 +198,7 @@ onScopeDispose(() => {
           variant="ghost"
           size="sm"
           @click="replayCue">
-          Repetir audio
+          {{ messages.audio.replay }}
         </SalButton>
       </div>
 
@@ -194,19 +208,19 @@ onScopeDispose(() => {
         <p
           v-if="gameStore.phase === 'night-witches'"
           class="night-flow__intro">
-          Llegó la noche. Todos cierren los ojos. Brujas, despierten en silencio y seleccionen a su víctima.
+          {{ messages.night.witchesIntro }}
         </p>
 
         <p
           v-else-if="gameStore.phase === 'night-constable'"
           class="night-flow__intro">
-          Las brujas cierran los ojos. Alguacil, si tu carta sigue oculta en juego, despierta y coloca el martillo sobre otro jugador (nunca sobre ti mismo).
+          {{ messages.night.constableIntro }}
         </p>
 
         <p
           v-else
           class="night-flow__intro">
-          El Alguacil cierra los ojos. Pueblo de Salem, despierten todos. Antes de revelar a la víctima, quienes quieran confesar pueden voltear 1 carta de Juicio para salvarse esta noche.
+          {{ messages.night.confessionIntro }}
         </p>
       </SalCard>
 
@@ -214,7 +228,7 @@ onScopeDispose(() => {
         v-if="gameStore.phase === 'night-witches'"
         class="night-flow__target-section">
         <p class="night-flow__target-label">
-          Elijan a la víctima de esta noche:
+          {{ messages.night.targetPrompt }}
         </p>
 
         <div class="night-flow__targets">
@@ -252,7 +266,7 @@ onScopeDispose(() => {
         block
         data-testid="night-witches-next"
         @click="handleAdvance">
-        Siguiente
+        {{ messages.night.next }}
       </SalButton>
 
       <SalBadge
@@ -270,7 +284,7 @@ onScopeDispose(() => {
         block
         data-testid="night-reveal-button"
         @click="handleAdvance">
-        Revelar
+        {{ messages.night.reveal }}
       </SalButton>
     </template>
   </SalModal>
@@ -285,6 +299,7 @@ onScopeDispose(() => {
 
 .night-flow__audio-bar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: var(--sal-space-2);

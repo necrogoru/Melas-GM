@@ -1,5 +1,6 @@
-import { describe, it, expect } from 'vitest'
+import { beforeEach, describe, it, expect } from 'vitest'
 import { mount } from '@vue/test-utils'
+import { setLocale } from '@/composables/game/useLocale'
 import { SALEM_CHARACTERS } from '@/data/characters'
 import type { GamePhase, Player } from '@/types/game'
 import VillagerSprite from '@/components/village/VillagerSprite.vue'
@@ -15,6 +16,9 @@ function createAllPlayers(): Player[] {
 }
 
 describe('VillagerSprite', () => {
+  beforeEach(() => {
+    setLocale('es')
+  })
   it('renders bespoke SVG sprites for all 12 Salem 1692 characters', () => {
     const svgSignatures = new Set<string>()
 
@@ -91,6 +95,9 @@ describe('VillagerSprite', () => {
 })
 
 describe('MiniatureVillage', () => {
+  beforeEach(() => {
+    setLocale('es')
+  })
   it('renders church steeple, miniature houses, lanterns, and all 12 positioned villagers', () => {
     const players = createAllPlayers()
 

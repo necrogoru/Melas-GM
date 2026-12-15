@@ -1,11 +1,33 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
+import {
+  getNarrationSpeaker,
+  NARRATION_CUE_IDS,
+  NARRATION_SCRIPTS,
+  type NarrationCueId,
+  type NarrationLocale,
+  type NarrationSpeaker
+} from '../src/locales/narration'
 
 const DEFAULT_VOICE_ID = 'OLmSqlYzB06EIKJRy5b0'
 const WITCH_VOICE_ID = 'aYQAm4rWuigkeuRA5i92'
 const TTS_MODEL_ID = 'eleven_multilingual_v2'
+const ELEVEN_V4_MODEL_ID = 'eleven_v4'
 const ELEVENLABS_BASE_URL = 'https://api.elevenlabs.io/v1'
 const OUTPUT_DIR = resolve(process.cwd(), 'public/audio')
+
+type V4Locale = Exclude<NarrationLocale, 'es'>
+
+const V4_VOICES: Record<V4Locale, Record<NarrationSpeaker, string>> = {
+  en: {
+    narrator: 'y2Y5MeVPm6ZQXK64WUui',
+    witches: '5PWbsfogbLtky5sxqtBz'
+  },
+  de: {
+    narrator: 'pfvZahoGcT3NdpxRuNkg',
+    witches: 'zSZt1oqqaKBGI3MI8LHm'
+  }
+}
 
 interface VoiceSettings {
   stability: number
@@ -238,6 +260,38 @@ async function generateSoundEffect(apiKey: string, cue: AmbientCue): Promise<Uin
   return new Uint8Array(await response.arrayBuffer())
 }
 
+async function generateDialogueV4(
+  apiKey: string,
+  locale: V4Locale,
+  cueId: NarrationCueId
+): Promise<Uint8Array> {
+  const speaker = getNarrationSpeaker(cueId)
+  const voiceId = V4_VOICES[locale][speaker]
+  const text = NARRATION_SCRIPTS[locale][cueId]
+
+  const response = await fetch(`${ELEVENLABS_BASE_URL}/text-to-dialogue`, {
+    method: 'POST',
+    headers: {
+      'xi-api-key': apiKey,
+      'Content-Type': 'application/json',
+      Accept: 'audio/mpeg'
+    },
+    body: JSON.stringify({
+      inputs: [{ text, voice_id: voiceId }],
+      model_id: ELEVEN_V4_MODEL_ID,
+      language_code: locale
+    })
+  })
+
+  if (!response.ok) {
+    throw new Error(
+      `Eleven v4 dialogue failed for ${locale}/${cueId}.mp3 (${String(response.status)} ${response.statusText})`
+    )
+  }
+
+  return new Uint8Array(await response.arrayBuffer())
+}
+
 function parseOnlyFilter(argv: string[]): Set<string> | null {
   const onlyArg = argv.find((arg) => arg.startsWith('--only='))
   if (!onlyArg) return null
@@ -251,16 +305,77 @@ function parseOnlyFilter(argv: string[]): Set<string> | null {
   )
 }
 
-async function main(): Promise<void> {
-  const force = process.argv.includes('--force')
-  const onlyFilter = parseOnlyFilter(process.argv)
-  const voiceId = process.env.ELEVENLABS_VOICE_ID?.trim() || DEFAULT_VOICE_ID
-  const apiKey = loadApiKey()
+function matchesOnlyFilter(onlyFilter: Set<string> | null, cueId: string, locale?: string): boolean {
+  if (!onlyFilter) return true
+  const filename = cueId.endsWith('.mp3') ? cueId : `${cueId}.mp3`
+  const bareId = filename.replace(/\.mp3$/, '')
+  if (onlyFilter.has(filename) || onlyFilter.has(bareId)) return true
+  if (locale) {
+    return onlyFilter.has(`${locale}/${filename}`) || onlyFilter.has(`${locale}/${bareId}`)
+  }
+  return false
+}
 
+function parseLocalesArg(argv: string[]): V4Locale[] | null {
+  const localeArg = argv.find((arg) => arg.startsWith('--locale='))
+  if (!localeArg) return null
+
+  const requested = localeArg
+    .slice('--locale='.length)
+    .split(',')
+    .map((value) => value.trim())
+    .filter(Boolean)
+
+  if (!requested.length) {
+    throw new Error('Expected at least one locale after --locale= (en or de).')
+  }
+
+  const valid: V4Locale[] = []
+  for (const item of requested) {
+    if (item === 'en' || item === 'de') {
+      if (!valid.includes(item)) valid.push(item)
+    } else {
+      throw new Error(`Unsupported locale "${item}" for Eleven v4 generation. Expected en or de.`)
+    }
+  }
+  return valid
+}
+
+async function generateV4LocaleCues(
+  apiKey: string,
+  locale: V4Locale,
+  onlyFilter: Set<string> | null,
+  force: boolean
+): Promise<void> {
+  const localeDir = resolve(OUTPUT_DIR, locale)
+  mkdirSync(localeDir, { recursive: true })
+
+  for (const cueId of NARRATION_CUE_IDS) {
+    if (!matchesOnlyFilter(onlyFilter, cueId, locale)) continue
+
+    const filename = `${cueId}.mp3`
+    const targetPath = resolve(localeDir, filename)
+    if (!force && existsSync(targetPath)) {
+      console.log(`Skipping existing ${locale}/${filename}`)
+      continue
+    }
+
+    console.log(`Generating Eleven v4 narration ${locale}/${filename}...`)
+    const bytes = await generateDialogueV4(apiKey, locale, cueId)
+    writeFileSync(targetPath, bytes)
+  }
+}
+
+async function generateLegacySpanishAndSfx(
+  apiKey: string,
+  onlyFilter: Set<string> | null,
+  force: boolean
+): Promise<void> {
+  const voiceId = process.env.ELEVENLABS_VOICE_ID?.trim() || DEFAULT_VOICE_ID
   mkdirSync(OUTPUT_DIR, { recursive: true })
 
   for (const cue of NARRATION_CUES) {
-    if (onlyFilter && !onlyFilter.has(cue.filename)) continue
+    if (!matchesOnlyFilter(onlyFilter, cue.filename)) continue
 
     const targetPath = resolve(OUTPUT_DIR, cue.filename)
     if (!force && existsSync(targetPath)) {
@@ -274,7 +389,7 @@ async function main(): Promise<void> {
   }
 
   for (const cue of [...AMBIENT_CUES, ...SFX_CUES]) {
-    if (onlyFilter && !onlyFilter.has(cue.filename)) continue
+    if (!matchesOnlyFilter(onlyFilter, cue.filename)) continue
 
     const targetPath = resolve(OUTPUT_DIR, cue.filename)
     if (!force && existsSync(targetPath)) {
@@ -285,6 +400,21 @@ async function main(): Promise<void> {
     console.log(`Generating sound effect ${cue.filename}...`)
     const bytes = await generateSoundEffect(apiKey, cue)
     writeFileSync(targetPath, bytes)
+  }
+}
+
+async function main(): Promise<void> {
+  const force = process.argv.includes('--force')
+  const onlyFilter = parseOnlyFilter(process.argv)
+  const locales = parseLocalesArg(process.argv)
+  const apiKey = loadApiKey()
+
+  if (locales) {
+    for (const locale of locales) {
+      await generateV4LocaleCues(apiKey, locale, onlyFilter, force)
+    }
+  } else {
+    await generateLegacySpanishAndSfx(apiKey, onlyFilter, force)
   }
 
   console.log(`Audio generation complete in ${OUTPUT_DIR}`)

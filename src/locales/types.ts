@@ -1,0 +1,166 @@
+import type { CharacterId, GameErrorKey } from '@/types/game'
+
+export type SupportedLocale = 'en' | 'de' | 'es'
+
+export type GuideSegment = string | { text: string; tone: 'strong' | 'em' }
+
+export interface CharacterLocaleDetail {
+  roleHint: string
+  ability: string
+}
+
+export interface LocaleMessages {
+  app: {
+    title: string
+    documentTitle: string
+  }
+  common: {
+    close: string
+    yes: string
+    no: string
+    playersCount: (count: number) => string
+    playersProgress: (count: number, max: number) => string
+  }
+  audio: {
+    speaking: string
+    paused: string
+    replay: string
+  }
+  header: {
+    wakeActive: string
+    wakeUnsupported: string
+    wakeStandard: string
+    wakeStandby: string
+    enterFullscreen: string
+    exitFullscreen: string
+  }
+  settings: {
+    title: string
+    languageLabel: string
+    soundLabel: string
+    soundToggleLabel: string
+    openGuide: string
+  }
+  phases: {
+    lobby: string
+    gathering: string
+    dawn: string
+    day: string
+    night: (nightNumber: number) => string
+    reveal: (nightNumber: number) => string
+    gameOver: string
+  }
+  gameMaster: {
+    gatheringTitle: string
+    gatheringHint: string
+    startDawn: string
+    dayTitle: string
+    dayHint: string
+    startNight: string
+    declareVictory: string
+    newGame: string
+    inProgressBadge: string
+    inProgressHint: string
+    restartTitle: string
+    restartReviewHint: string
+    restartDiscardHint: string
+    restartReviewAction: string
+    restartEmptyAction: string
+  }
+  lobby: {
+    registrationTitle: string
+    reviewTitle: string
+    registrationHint: (min: number, max: number) => string
+    reviewHint: string
+    playerNameLabel: string
+    playerNamePlaceholder: string
+    selectedCharacter: (name: string) => string
+    chooseCharacter: string
+    addPlayer: string
+    change: string
+    changeCharacterAria: (name: string) => string
+    remove: string
+    removePlayerAria: (name: string) => string
+    emptyPlayers: string
+    welcomeTitle: string
+    welcomeHint: string
+    welcomeToggleLabel: string
+    play: string
+    pickerTitle: string
+    takenBadge: string
+    selectedBadge: string
+  }
+  guide: {
+    title: string
+    townGoalBadge: string
+    witchesGoalBadge: string
+    dawnHeading: string
+    dawnBody: readonly GuideSegment[]
+    tableAriaLabel: string
+    tablePlayersHeader: string
+    tableWitchCardsHeader: string
+    tableDawnWitchesHeader: string
+    dayHeading: string
+    dayRules: readonly (readonly GuideSegment[])[]
+    nightHeading: string
+    nightRules: readonly (readonly GuideSegment[])[]
+    fullRulesLink: string
+    acknowledge: string
+  }
+  dawn: {
+    title: string
+    instructions: string
+    wakeTown: string
+  }
+  night: {
+    witchesTitle: (nightNumber: number) => string
+    constableTitle: (nightNumber: number) => string
+    confessionTitle: (nightNumber: number) => string
+    witchesIntro: string
+    constableIntro: string
+    confessionIntro: string
+    targetPrompt: string
+    next: string
+    reveal: string
+    constableWaiting: (seconds: number) => string
+    constableAdvancing: (seconds: number) => string
+  }
+  reveal: {
+    title: (nightNumber: number) => string
+    outcomeBadge: string
+    noTarget: string
+    fateLabel: string
+    fateSavedBadge: string
+    fateDiedBadge: string
+    fateUnmarkedBadge: string
+    markSaved: string
+    markDied: string
+    rule1: string
+    rule2: string
+    rule3: string
+    continueToDay: string
+  }
+  village: {
+    sceneLabel: string
+    emptySquare: string
+    spriteAlive: string
+    spriteDead: string
+    spriteBlackCatAria: string
+    blackCatBadge: string
+    eliminatedStatus: string
+    startTransitionAria: string
+    startTransitionBadge: string
+    startTransitionSubtitle: string
+    startTransitionHint: string
+    victoryDialogTitle: string
+    victoryDialogHint: string
+    victoryChooseTown: string
+    victoryChooseWitches: string
+    villagersWinTitle: string
+    villagersWinMessage: string
+    witchesWinTitle: string
+    witchesWinMessage: string
+  }
+  characters: Record<CharacterId, CharacterLocaleDetail>
+  errors: Record<GameErrorKey, string>
+}

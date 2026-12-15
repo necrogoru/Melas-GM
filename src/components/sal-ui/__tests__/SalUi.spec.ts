@@ -1,5 +1,6 @@
-import { describe, it, expect } from 'vitest'
+import { beforeEach, describe, it, expect } from 'vitest'
 import { mount } from '@vue/test-utils'
+import { setLocale } from '@/composables/game/useLocale'
 import SalButton from '@/components/sal-ui/SalButton.vue'
 import SalCard from '@/components/sal-ui/SalCard.vue'
 import SalModal from '@/components/sal-ui/SalModal.vue'
@@ -124,6 +125,9 @@ describe('SalInput', () => {
 })
 
 describe('SalModal', () => {
+  beforeEach(() => {
+    setLocale('es')
+  })
   it('traps focus when enabled and restores it on close', async () => {
     const opener = document.createElement('button')
     document.body.appendChild(opener)

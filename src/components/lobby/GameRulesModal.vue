@@ -2,8 +2,10 @@
 import SalBadge from '@/components/sal-ui/SalBadge.vue'
 import SalButton from '@/components/sal-ui/SalButton.vue'
 import SalModal from '@/components/sal-ui/SalModal.vue'
+import { useLocale } from '@/composables/game/useLocale'
 
 const open = defineModel<boolean>('open', { default: false })
+const { messages } = useLocale()
 
 const OFFICIAL_RULES_URL =
   'https://www.ultraboardgames.com/salem/game-rules.php?utm_source=chatgpt.com'
@@ -12,42 +14,54 @@ const OFFICIAL_RULES_URL =
 <template>
   <SalModal
     v-model:open="open"
-    title="Guía de Salem 1692">
+    :title="messages.guide.title"
+    manage-focus>
     <div class="rules-guide">
       <section class="rules-guide__section">
         <div class="rules-guide__badges">
-          <SalBadge tone="accent">
-            Pueblo: revela todas las Brujas
+          <SalBadge
+            tone="accent"
+            size="sm">
+            {{ messages.guide.townGoalBadge }}
           </SalBadge>
 
-          <SalBadge tone="danger">
-            Brujas: eliminan al Pueblo
+          <SalBadge
+            tone="danger"
+            size="sm">
+            {{ messages.guide.witchesGoalBadge }}
           </SalBadge>
         </div>
       </section>
 
       <section class="rules-guide__section">
         <h3 class="rules-guide__heading">
-          1. El Alba (inicio)
+          {{ messages.guide.dawnHeading }}
         </h3>
 
         <p class="rules-guide__text">
-          El <strong>Alguacil</strong>
-          es una carta de Juicio boca abajo repartida al inicio (no despierta en El Alba). Todos cierran los ojos; las Brujas despiertan en silencio, se reconocen y colocan el
-          <strong>Gato Negro</strong>
-          sobre la mesa para marcar quién inicia la partida.
+          <template
+            v-for="(segment, index) in messages.guide.dawnBody"
+            :key="index">
+            <template v-if="typeof segment === 'string'">
+              {{ segment }}
+            </template>
+
+            <strong v-else-if="segment.tone === 'strong'">{{ segment.text }}</strong>
+
+            <em v-else>{{ segment.text }}</em>
+          </template>
         </p>
 
         <table
           class="rules-guide__table"
-          aria-label="Cantidad oficial de brujas según jugadores">
+          :aria-label="messages.guide.tableAriaLabel">
           <thead>
             <tr>
-              <th>Jugadores</th>
+              <th>{{ messages.guide.tablePlayersHeader }}</th>
 
-              <th>Cartas de Bruja</th>
+              <th>{{ messages.guide.tableWitchCardsHeader }}</th>
 
-              <th>Brujas en El Alba</th>
+              <th>{{ messages.guide.tableDawnWitchesHeader }}</th>
             </tr>
           </thead>
 
@@ -73,47 +87,48 @@ const OFFICIAL_RULES_URL =
 
       <section class="rules-guide__section">
         <h3 class="rules-guide__heading">
-          2. El Día y las 5 Leyes
+          {{ messages.guide.dayHeading }}
         </h3>
 
         <ul class="rules-guide__list">
-          <li>
-            En tu turno: <strong>roba 2 cartas</strong>
+          <li
+            v-for="(rule, ruleIndex) in messages.guide.dayRules"
+            :key="ruleIndex">
+            <template
+              v-for="(segment, segIndex) in rule"
+              :key="segIndex">
+              <template v-if="typeof segment === 'string'">
+                {{ segment }}
+              </template>
 
-            o <strong>juega cartas</strong> sobre otros.
+              <strong v-else-if="segment.tone === 'strong'">{{ segment.text }}</strong>
+
+              <em v-else>{{ segment.text }}</em>
+            </template>
           </li>
-
-          <li>Con <strong>7 acusaciones</strong> (cartas rojas) se revela una carta de Juicio.</li>
-
-          <li>Nunca puedes jugar cartas ni el <strong>martillo</strong> sobre ti mismo.</li>
-
-          <li>Al morir tienes 3 últimas palabras y luego guardas silencio.</li>
         </ul>
       </section>
 
       <section class="rules-guide__section">
         <h3 class="rules-guide__heading">
-          3. La Noche
+          {{ messages.guide.nightHeading }}
         </h3>
 
         <ul class="rules-guide__list">
-          <li><strong>Brujas:</strong> abren los ojos y colocan la carta de Muerte sobre su víctima.</li>
+          <li
+            v-for="(rule, ruleIndex) in messages.guide.nightRules"
+            :key="ruleIndex">
+            <template
+              v-for="(segment, segIndex) in rule"
+              :key="segIndex">
+              <template v-if="typeof segment === 'string'">
+                {{ segment }}
+              </template>
 
-          <li>
-            <strong>Alguacil:</strong>
+              <strong v-else-if="segment.tone === 'strong'">{{ segment.text }}</strong>
 
-            si su carta de Juicio sigue oculta en juego, coloca el <strong>martillo</strong> para proteger a otro jugador (nunca a sí mismo).
-          </li>
-
-          <li>
-            <strong>Confesión:</strong>
-
-            todos despiertan; antes de revelar, quien quiera puede <em>Confesar</em> volteando 1 carta de Juicio para salvarse esta noche.
-          </li>
-
-          <li>
-            <strong>Revelar:</strong>
-            se revela la carta de Muerte (se salva con martillo, Confesión o Asilo); si muere, pronuncia 3 últimas palabras y se baraja el descarte con la carta de Noche al final del mazo.
+              <em v-else>{{ segment.text }}</em>
+            </template>
           </li>
         </ul>
       </section>
@@ -123,7 +138,7 @@ const OFFICIAL_RULES_URL =
         :href="OFFICIAL_RULES_URL"
         target="_blank"
         rel="noopener noreferrer">
-        Ver reglamento completo (Ultra BoardGames) ↗
+        {{ messages.guide.fullRulesLink }}
       </a>
     </div>
 
@@ -132,7 +147,7 @@ const OFFICIAL_RULES_URL =
         variant="primary"
         block
         @click="open = false">
-        Entendido
+        {{ messages.guide.acknowledge }}
       </SalButton>
     </template>
   </SalModal>
@@ -187,6 +202,7 @@ const OFFICIAL_RULES_URL =
 
 .rules-guide__table {
   width: 100%;
+  table-layout: fixed;
   border-collapse: collapse;
   margin-top: var(--sal-space-1);
   font-family: var(--sal-font-mono);
@@ -200,16 +216,17 @@ const OFFICIAL_RULES_URL =
 
 .rules-guide__table th,
 .rules-guide__table td {
-  padding: var(--sal-space-2);
+  padding: var(--sal-space-2) var(--sal-space-1);
   text-align: left;
   border-bottom: var(--sal-border-width-thin) solid var(--sal-border-subtle);
+  overflow-wrap: anywhere;
 }
 
 .rules-guide__table th {
   background-color: var(--sal-surface-header);
   color: var(--sal-text-secondary);
   font-weight: var(--sal-font-weight-bold);
-  letter-spacing: var(--sal-tracking-hud);
+  letter-spacing: normal;
   text-transform: uppercase;
 }
 

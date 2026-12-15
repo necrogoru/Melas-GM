@@ -3,8 +3,10 @@ import SalBadge from '@/components/sal-ui/SalBadge.vue'
 import SalButton from '@/components/sal-ui/SalButton.vue'
 import SalCard from '@/components/sal-ui/SalCard.vue'
 import SalModal from '@/components/sal-ui/SalModal.vue'
+import { useLocale } from '@/composables/game/useLocale'
 import { useNightFlow } from '@/composables/game/useNightFlow'
 
+const { messages } = useLocale()
 const {
   isDawnOpen,
   isNarrating,
@@ -21,7 +23,8 @@ function handleCompleteDawn(): void {
   <SalModal
     :open="isDawnOpen"
     :closable="false"
-    title="El Alba · Brujas">
+    :title="messages.dawn.title"
+    manage-focus>
     <div class="dawn-setup">
       <div class="dawn-setup__audio-bar">
         <div class="dawn-setup__audio-status">
@@ -32,7 +35,7 @@ function handleCompleteDawn(): void {
           <SalBadge
             :tone="isNarrating ? 'accent' : 'neutral'"
             size="sm">
-            {{ isNarrating ? 'Game Master hablando…' : 'Audio en pausa' }}
+            {{ isNarrating ? messages.audio.speaking : messages.audio.paused }}
           </SalBadge>
         </div>
 
@@ -40,7 +43,7 @@ function handleCompleteDawn(): void {
           variant="ghost"
           size="sm"
           @click="replayCue">
-          Repetir audio
+          {{ messages.audio.replay }}
         </SalButton>
       </div>
 
@@ -48,7 +51,7 @@ function handleCompleteDawn(): void {
         variant="elevated"
         padding="sm">
         <p class="dawn-setup__intro">
-          Todos cierren los ojos. Brujas, abran los ojos en silencio, reconózcanse y coloquen el Gato Negro sobre la mesa. Al terminar, cierren los ojos y pulsen el botón para despertar al pueblo.
+          {{ messages.dawn.instructions }}
         </p>
       </SalCard>
     </div>
@@ -60,7 +63,7 @@ function handleCompleteDawn(): void {
         block
         data-testid="dawn-complete-button"
         @click="handleCompleteDawn">
-        Despertar al pueblo
+        {{ messages.dawn.wakeTown }}
       </SalButton>
     </template>
   </SalModal>
@@ -75,6 +78,7 @@ function handleCompleteDawn(): void {
 
 .dawn-setup__audio-bar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: var(--sal-space-2);

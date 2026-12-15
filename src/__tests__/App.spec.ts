@@ -4,6 +4,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { nextTick } from 'vue'
 import App from '@/App.vue'
+import { initLocale, setLocale } from '@/composables/game/useLocale'
 import { SALEM_CHARACTERS } from '@/data/characters'
 import { STORAGE_KEY, useGameStore } from '@/stores/gameStore'
 
@@ -145,6 +146,7 @@ const ENDINGS = [
 describe('App', () => {
   beforeEach(() => {
     localStorage.clear()
+    setLocale('es')
     const pinia = createPinia()
     setActivePinia(pinia)
     vi.clearAllMocks()
@@ -190,14 +192,20 @@ describe('App', () => {
     expect(wrapper.text()).toContain('Salem 1692')
     expect(wrapper.find('[aria-label="Aldea de Salem 1692"]').exists()).toBe(true)
     expect(wrapper.find('[data-testid="wake-lock-indicator"]').exists()).toBe(true)
-    expect(wrapper.find('[data-testid="mute-toggle"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="settings-button"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="mute-toggle"]').exists()).toBe(false)
     expect(audioMocks.playAmbient).toHaveBeenCalledWith('day')
 
-    // Toggle mute
-    await wrapper.get('[data-testid="mute-toggle"]').trigger('click')
-    expect(audioMocks.toggleMute).toHaveBeenCalledTimes(1)
+    // Toggle mute inside settings
+    await wrapper.get('[data-testid="settings-button"]').trigger('click')
+    await nextTick()
     expect(wrapper.get('[data-testid="mute-toggle"]').attributes('aria-pressed')).toBe('true')
     await wrapper.get('[data-testid="mute-toggle"]').trigger('click')
+    expect(audioMocks.toggleMute).toHaveBeenCalledTimes(1)
+    expect(wrapper.get('[data-testid="mute-toggle"]').attributes('aria-pressed')).toBe('false')
+    await wrapper.get('[data-testid="mute-toggle"]').trigger('click')
+    await wrapper.get('[aria-label="Cerrar"]').trigger('click')
+    await nextTick()
 
     // Register 4 players and start game
     await registerPlayer(wrapper, 'Ana', 0)
@@ -392,7 +400,13 @@ describe('App', () => {
     setActivePinia(pinia)
     const store = useGameStore()
     const wrapper = mount(App, { global: { plugins: [pinia] } })
-    const toggleMute = () => wrapper.get('[data-testid="mute-toggle"]').trigger('click')
+    const toggleMute = async () => {
+      await wrapper.get('[data-testid="settings-button"]').trigger('click')
+      await nextTick()
+      await wrapper.get('[data-testid="mute-toggle"]').trigger('click')
+      await wrapper.get('[aria-label="Cerrar"]').trigger('click')
+      await nextTick()
+    }
 
     await vi.advanceTimersByTimeAsync(600_000)
     expect(laughs()).toBe(0)
@@ -507,8 +521,12 @@ describe('App', () => {
 
     audioMocks.playCue.mockClear()
     audioMocks.stopNarration.mockClear()
+    await click('settings-button')
+    await nextTick()
     await click('mute-toggle')
     await click('mute-toggle')
+    await wrapper.get('[aria-label="Cerrar"]').trigger('click')
+    await nextTick()
     expect(audioMocks.playCue).not.toHaveBeenCalled()
 
     await click('reveal-continue-button')
@@ -523,7 +541,7 @@ describe('App', () => {
     audioMocks.playCue.mockClear()
     const failedUpdate = vi
       .spyOn(store, 'setNightTargetFate')
-      .mockReturnValue({ ok: false, error: 'No se pudo marcar.' })
+      .mockReturnValue({ ok: false, error: 'fateOnlyDuringReveal' })
     await click('reveal-fate-died')
     expect(audioMocks.playCue).not.toHaveBeenCalled()
     failedUpdate.mockRestore()
@@ -551,6 +569,33 @@ describe('App', () => {
     await empty.replay()
     expect(audioMocks.playCue).not.toHaveBeenCalledWith('reveal-witch-history')
     empty.wrapper.unmount()
+  })
+
+  it('keeps a restored saved victim silent on reload with manual replay, while unmarked still autoplays', async () => {
+    const { wrapper, click } = openReveal()
+    await click('reveal-fate-saved')
+    wrapper.unmount()
+
+    audioMocks.playCue.mockClear()
+    const savedPinia = createPinia()
+    const reloadedSaved = mount(App, { global: { plugins: [savedPinia] } })
+    expect(useGameStore(savedPinia).nightTargetFate).toBe('saved')
+    expect(audioMocks.playCue).not.toHaveBeenCalled()
+
+    await clickReplay(reloadedSaved)
+    expect(audioMocks.playCue).toHaveBeenCalledExactlyOnceWith('reveal-night')
+    reloadedSaved.unmount()
+
+    localStorage.clear()
+    const unmarked = openReveal()
+    unmarked.wrapper.unmount()
+
+    audioMocks.playCue.mockClear()
+    const unmarkedPinia = createPinia()
+    const reloadedUnmarked = mount(App, { global: { plugins: [unmarkedPinia] } })
+    expect(useGameStore(unmarkedPinia).nightTargetFate).toBeNull()
+    expect(audioMocks.playCue).toHaveBeenCalledExactlyOnceWith('reveal-night')
+    reloadedUnmarked.unmount()
   })
 
   it('cancels the winner choice without changing play and restores focus', async () => {
@@ -632,10 +677,14 @@ describe('App', () => {
 
   it.each(ENDINGS)('shows the $outcome result while muted', async (ending) => {
     const { wrapper, click, chooseWinner } = openDay()
+    await click('settings-button')
+    await nextTick()
     await click('mute-toggle')
+    expect(wrapper.get('[data-testid="mute-toggle"]').attributes('aria-pressed')).toBe('false')
+    await wrapper.get('[aria-label="Cerrar"]').trigger('click')
+    await nextTick()
     await chooseWinner(ending.choice)
 
-    expect(wrapper.get('[data-testid="mute-toggle"]').attributes('aria-pressed')).toBe('true')
     expect(wrapper.text()).toContain(ending.title)
     expect(wrapper.text()).toContain(ending.message)
     wrapper.unmount()
@@ -657,7 +706,7 @@ describe('App', () => {
     wrapper.unmount()
   })
 
-  it('opens the Salem 1692 rules guide from the info button', async () => {
+  it('opens the Salem 1692 rules guide from the settings dialog', async () => {
     const pinia = createPinia()
     setActivePinia(pinia)
     const wrapper = mount(App, {
@@ -666,10 +715,15 @@ describe('App', () => {
       }
     })
 
+    await wrapper.get('[data-testid="settings-button"]').trigger('click')
+    await nextTick()
     await wrapper.get('[data-testid="rules-button"]').trigger('click')
     await nextTick()
 
-    const dialog = wrapper.get('[role="dialog"]')
+    const dialogs = wrapper.findAll('[role="dialog"]')
+    expect(dialogs).toHaveLength(1)
+    const dialog = dialogs[0]
+    if (!dialog) throw new Error('Expected rules dialog')
     expect(dialog.text()).toContain('Guía de Salem 1692')
     expect(dialog.text()).toContain('Confesión')
     expect(dialog.get('a').attributes('href')).toContain('ultraboardgames.com/salem/game-rules.php')
@@ -737,7 +791,11 @@ describe('App', () => {
       if (!character) throw new Error('Missing character')
       store.addPlayer(`Player ${String(index + 1)}`, character.id)
     }
+    await wrapper.get('[data-testid="settings-button"]').trigger('click')
+    await nextTick()
     await wrapper.get('[data-testid="mute-toggle"]').trigger('click')
+    await wrapper.get('[aria-label="Cerrar"]').trigger('click')
+    await nextTick()
     store.startGame()
     await nextTick()
     expect(audioMocks.playCue).not.toHaveBeenCalledWith('welcome')
@@ -821,5 +879,309 @@ describe('App', () => {
     } finally {
       Reflect.deleteProperty(document, 'fullscreenEnabled')
     }
+  })
+
+  it('switches locales live without losing drafts, pending errors, literal player names, or game state', async () => {
+    setLocale('en')
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    const store = useGameStore()
+    const wrapper = mount(App, { global: { plugins: [pinia] } })
+
+    expect(wrapper.text()).toContain('Player registration')
+    expect(wrapper.get('[data-testid="welcome-toggle"]').text()).toBe('YES')
+
+    // Register a player with HTML-like characters as literal text
+    await registerPlayer(wrapper, '<b>Ana</b>', 0)
+    const registeredId = store.players[0]?.id
+    expect(wrapper.get('.player-registration__player-name').text()).toBe('<b>Ana</b>')
+    expect(wrapper.find('.player-registration__player-name b').exists()).toBe(false)
+
+    // Leave a draft name and trigger a pending validation error
+    await wrapper.get('input').setValue('DraftName')
+    await wrapper.get('form').trigger('submit')
+    expect(wrapper.get('[role="alert"]').text()).toBe('Choose a Salem character.')
+
+    // Switch live to German
+    setLocale('de')
+    await nextTick()
+
+    expect(document.documentElement.lang).toBe('de')
+    expect(document.title).toBe('Salem 1692 · Spielleiter')
+    expect(wrapper.text()).toContain('Spieler anmelden')
+    expect(wrapper.get('[data-testid="welcome-toggle"]').text()).toBe('JA')
+    expect((wrapper.get('input').element as HTMLInputElement).value).toBe('DraftName')
+    expect(wrapper.get('[role="alert"]').text()).toBe('Wähle einen Salem-Charakter.')
+    expect(store.players[0]?.id).toBe(registeredId)
+    expect(wrapper.get('.player-registration__player-name').text()).toBe('<b>Ana</b>')
+    expect(wrapper.find('.player-registration__player-name b').exists()).toBe(false)
+
+    // Open guide in German from settings and verify shared close label
+    await wrapper.get('[data-testid="settings-button"]').trigger('click')
+    await nextTick()
+    await wrapper.get('[data-testid="rules-button"]').trigger('click')
+    await nextTick()
+    expect(wrapper.get('[role="dialog"]').text()).toContain('Salem 1692 Anleitung')
+    expect(wrapper.get('[role="dialog"]').text()).toContain('Büttel')
+    expect(wrapper.get('[role="dialog"]').text()).toContain('Schwarze Katze')
+    expect(wrapper.get('[role="dialog"]').text()).toContain('Gerichtskarte')
+    expect(wrapper.find('button[aria-label="Schließen"]').exists()).toBe(true)
+
+    // Switch live to Spanish while modal is open
+    setLocale('es')
+    await nextTick()
+    expect(wrapper.get('[role="dialog"]').text()).toContain('Guía de Salem 1692')
+    expect(wrapper.find('button[aria-label="Cerrar"]').exists()).toBe(true)
+    wrapper.unmount()
+  })
+
+  it('switches language immediately from the settings gear without losing drafts, errors, or game state', async () => {
+    setLocale('en')
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    const store = useGameStore()
+    const wrapper = mount(App, { attachTo: document.body, global: { plugins: [pinia] } })
+
+    expect(wrapper.find('[data-testid="mute-toggle"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="rules-button"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="locale-option-en"]').exists()).toBe(false)
+
+    await registerPlayer(wrapper, 'Ana', 0)
+    await wrapper.get('input').setValue('DraftPlayer')
+    await wrapper.get('form').trigger('submit')
+    expect(wrapper.get('[role="alert"]').text()).toBe('Choose a Salem character.')
+
+    await wrapper.get('[data-testid="settings-button"]').trigger('click')
+    await flushPromises()
+
+    const enButton = wrapper.get('[data-testid="locale-option-en"]')
+    const deButton = wrapper.get('[data-testid="locale-option-de"]')
+    const esButton = wrapper.get('[data-testid="locale-option-es"]')
+
+    expect(enButton.attributes('lang')).toBe('en')
+    expect(deButton.attributes('lang')).toBe('de')
+    expect(esButton.attributes('lang')).toBe('es')
+    expect(enButton.attributes('aria-pressed')).toBe('true')
+    expect(enButton.find('svg').exists()).toBe(true)
+    expect(deButton.attributes('aria-pressed')).toBe('false')
+    expect(deButton.find('svg').exists()).toBe(false)
+
+    // Switch immediately to German (no save button)
+    await deButton.trigger('click')
+    await flushPromises()
+
+    expect(deButton.attributes('aria-pressed')).toBe('true')
+    expect(deButton.find('svg').exists()).toBe(true)
+    expect(enButton.attributes('aria-pressed')).toBe('false')
+    expect(enButton.find('svg').exists()).toBe(false)
+    expect(localStorage.getItem('salem-gm:locale')).toBe('de')
+    expect(document.documentElement.lang).toBe('de')
+    expect(document.title).toBe('Salem 1692 · Spielleiter')
+    expect(wrapper.get('[role="dialog"]').text()).toContain('Einstellungen')
+    expect(wrapper.text()).toContain('Spieler anmelden')
+    expect((wrapper.get('input').element as HTMLInputElement).value).toBe('DraftPlayer')
+    expect(wrapper.get('[role="alert"]').text()).toBe('Wähle einen Salem-Charakter.')
+    expect(store.players).toHaveLength(1)
+    expect(store.players[0]?.name).toBe('Ana')
+
+    // Welcome preference remains separate in registration
+    expect(wrapper.get('[data-testid="welcome-toggle"]').text()).toBe('JA')
+
+    // Singular player count in German, English, and Spanish
+    expect(wrapper.text()).toContain('1 Spieler')
+    await wrapper.get('[data-testid="locale-option-en"]').trigger('click')
+    expect(wrapper.text()).toContain('1 player')
+    await wrapper.get('[data-testid="locale-option-es"]').trigger('click')
+    expect(wrapper.text()).toContain('1 jugador')
+    wrapper.unmount()
+  })
+
+  it('persists explicit selection of the already active browser-inferred locale', async () => {
+    const languagesSpy = vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['de-DE'])
+    localStorage.clear()
+    initLocale()
+    expect(localStorage.getItem('salem-gm:locale')).toBeNull()
+
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    const wrapper = mount(App, { attachTo: document.body, global: { plugins: [pinia] } })
+
+    await wrapper.get('[data-testid="settings-button"]').trigger('click')
+    await flushPromises()
+    const deButton = wrapper.get('[data-testid="locale-option-de"]')
+    expect(deButton.attributes('aria-pressed')).toBe('true')
+
+    await deButton.trigger('click')
+    await flushPromises()
+    expect(localStorage.getItem('salem-gm:locale')).toBe('de')
+
+    wrapper.unmount()
+    languagesSpy.mockRestore()
+  })
+
+  it('manages focus on keyboard entry, guide replacement, and dismissal back to the gear button', async () => {
+    setLocale('en')
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    const wrapper = mount(App, { attachTo: document.body, global: { plugins: [pinia] } })
+
+    const gear = wrapper.get<HTMLButtonElement>('[data-testid="settings-button"]')
+    gear.element.focus()
+    expect(document.activeElement).toBe(gear.element)
+
+    await gear.trigger('click')
+    await flushPromises()
+
+    const settingsDialog = wrapper.get('[role="dialog"]')
+    expect(settingsDialog.text()).toContain('Settings')
+    expect(settingsDialog.element.contains(document.activeElement)).toBe(true)
+
+    // Dismiss via Escape restores focus to gear
+    await settingsDialog.trigger('keydown', { key: 'Escape' })
+    await flushPromises()
+    expect(wrapper.find('[role="dialog"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="mute-toggle"]').exists()).toBe(false)
+    expect(document.activeElement).toBe(gear.element)
+
+    // Reopen and dismiss via backdrop restores focus to gear
+    await gear.trigger('click')
+    await flushPromises()
+    await wrapper.get('.sal-modal__backdrop').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('[role="dialog"]').exists()).toBe(false)
+    expect(document.activeElement).toBe(gear.element)
+
+    // Reopen and open guide: guide replaces settings (no stacked dialogs) and returns focus to gear on close
+    await gear.trigger('click')
+    await flushPromises()
+    await wrapper.get('[data-testid="rules-button"]').trigger('click')
+    await flushPromises()
+
+    const dialogs = wrapper.findAll('[role="dialog"]')
+    expect(dialogs).toHaveLength(1)
+    expect(dialogs[0]?.text()).toContain('Salem 1692 Guide')
+    expect(wrapper.find('[data-testid="mute-toggle"]').exists()).toBe(false)
+    expect(dialogs[0]?.element.contains(document.activeElement)).toBe(true)
+
+    await wrapper.get('[aria-label="Close"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('[role="dialog"]').exists()).toBe(false)
+    expect(document.activeElement).toBe(gear.element)
+
+    wrapper.unmount()
+  })
+
+  it('does not auto-replay when switching locale during a phase and replays only on explicit action', async () => {
+    setLocale('en')
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    const store = useGameStore()
+    addFourPlayers()
+    store.startGame()
+    store.startDawn()
+
+    const wrapper = mount(App, { global: { plugins: [pinia] } })
+    await nextTick()
+    expect(audioMocks.playCue).toHaveBeenCalledWith('dawn-witches')
+    audioMocks.playCue.mockClear()
+
+    // Switch locale while dawn is open: no automatic replay
+    setLocale('de')
+    await nextTick()
+    expect(audioMocks.playCue).not.toHaveBeenCalled()
+    expect(wrapper.get('[role="dialog"]').text()).toContain('Morgengrauen · Hexen')
+
+    // Explicit replay triggers playCue again with the active cue
+    const replayButton = wrapper
+      .findAll('button')
+      .find((button) => button.text().includes('Audio wiederholen'))
+    if (!replayButton) throw new Error('Missing German replay button')
+    await replayButton.trigger('click')
+    expect(audioMocks.playCue).toHaveBeenCalledExactlyOnceWith('dawn-witches')
+
+    wrapper.unmount()
+  })
+
+  it('keeps keyboard focus inside blocking dialogs across character picker, dawn, night steps, reveal, and restart', async () => {
+    vi.useFakeTimers()
+    setLocale('en')
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    const store = useGameStore()
+    const wrapper = mount(App, { attachTo: document.body, global: { plugins: [pinia] } })
+
+    const expectFocusTrappedInSingleDialog = async () => {
+      await flushPromises()
+      const dialogs = wrapper.findAll('[role="dialog"]')
+      expect(dialogs).toHaveLength(1)
+      const dialog = dialogs[0]
+      if (!dialog) throw new Error('Expected open dialog')
+      expect(dialog.element.contains(document.activeElement)).toBe(true)
+
+      const focusables = dialog.findAll<HTMLButtonElement>('button:enabled')
+      const first = focusables[0]
+      const last = focusables[focusables.length - 1]
+      if (!first || !last) throw new Error('Expected focusable dialog controls')
+
+      last.element.focus()
+      await last.trigger('keydown', { key: 'Tab' })
+      expect(document.activeElement).toBe(first.element)
+
+      first.element.focus()
+      await first.trigger('keydown', { key: 'Tab', shiftKey: true })
+      expect(document.activeElement).toBe(last.element)
+
+      return dialog
+    }
+
+    const pickerOpener = wrapper.get<HTMLButtonElement>('[data-testid="open-character-picker"]')
+    pickerOpener.element.focus()
+    await pickerOpener.trigger('click')
+    const pickerDialog = await expectFocusTrappedInSingleDialog()
+    await pickerDialog.trigger('keydown', { key: 'Escape' })
+    await flushPromises()
+    expect(wrapper.find('[role="dialog"]').exists()).toBe(false)
+    expect(document.activeElement).toBe(pickerOpener.element)
+
+    addFourPlayers()
+    store.startGame()
+    await flushPromises()
+    store.startDawn()
+
+    await expectFocusTrappedInSingleDialog()
+    await wrapper.get('[data-testid="dawn-complete-button"]').trigger('click')
+    await flushPromises()
+    expect(store.phase).toBe('day')
+
+    const newGameButton = wrapper.get<HTMLButtonElement>('[data-testid="new-game-button"]')
+    newGameButton.element.focus()
+    await newGameButton.trigger('click')
+    const restartDialog = await expectFocusTrappedInSingleDialog()
+    await restartDialog.trigger('keydown', { key: 'Escape' })
+    await flushPromises()
+    expect(document.activeElement).toBe(newGameButton.element)
+
+    await wrapper.get('[data-testid="start-night-button"]').trigger('click')
+    await expectFocusTrappedInSingleDialog()
+    expect(store.phase).toBe('night-witches')
+
+    const target = store.players[0]
+    if (!target) throw new Error('Missing player')
+    await wrapper.get(`[data-testid="night-target-option-${target.id}"]`).trigger('click')
+    const nextButton = wrapper.get<HTMLButtonElement>('[data-testid="night-witches-next"]')
+    nextButton.element.focus()
+    await nextButton.trigger('click')
+    expect(store.phase).toBe('night-constable')
+    await expectFocusTrappedInSingleDialog()
+
+    await vi.advanceTimersByTimeAsync(12_000)
+    expect(store.phase).toBe('night-confession')
+    await expectFocusTrappedInSingleDialog()
+
+    await wrapper.get('[data-testid="night-reveal-button"]').trigger('click')
+    expect(store.phase).toBe('reveal')
+    await expectFocusTrappedInSingleDialog()
+
+    wrapper.unmount()
   })
 })

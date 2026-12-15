@@ -1,10 +1,12 @@
 <script setup lang="ts">
 import { onScopeDispose, watch } from 'vue'
 import SalBadge from '@/components/sal-ui/SalBadge.vue'
+import { useLocale } from '@/composables/game/useLocale'
 
 const TRANSITION_DURATION_MS = 1600
 
 const open = defineModel<boolean>('open', { default: false })
+const { messages } = useLocale()
 
 let dismissTimer: ReturnType<typeof setTimeout> | null = null
 
@@ -78,7 +80,7 @@ onScopeDispose(() => {
     class="game-start-transition"
     role="status"
     aria-live="polite"
-    aria-label="Comienza la partida en Salem 1692"
+    :aria-label="messages.village.startTransitionAria"
     data-testid="game-start-transition"
     @click="dismiss">
     <div class="game-start-transition__scene">
@@ -306,19 +308,19 @@ onScopeDispose(() => {
       <SalBadge
         tone="accent"
         size="sm">
-        El Alba se acerca
+        {{ messages.village.startTransitionBadge }}
       </SalBadge>
 
       <p class="game-start-transition__title">
-        Salem 1692
+        {{ messages.app.title }}
       </p>
 
       <p class="game-start-transition__subtitle">
-        El pueblo se reúne antes del Alba
+        {{ messages.village.startTransitionSubtitle }}
       </p>
 
       <p class="game-start-transition__hint">
-        Toca o pulsa Escape para continuar
+        {{ messages.village.startTransitionHint }}
       </p>
     </div>
   </div>

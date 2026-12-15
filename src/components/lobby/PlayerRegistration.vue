@@ -7,21 +7,25 @@ import SalCard from '@/components/sal-ui/SalCard.vue'
 import SalInput from '@/components/sal-ui/SalInput.vue'
 import SalToggleButton from '@/components/sal-ui/SalToggleButton.vue'
 import VillagerSprite from '@/components/village/VillagerSprite.vue'
+import { useLocale } from '@/composables/game/useLocale'
 import { SALEM_CHARACTERS } from '@/data/characters'
 import { MAX_PLAYERS, MIN_PLAYERS, useGameStore } from '@/stores/gameStore'
-import type { CharacterId, SalemCharacter } from '@/types/game'
+import type { CharacterId, GameErrorKey, SalemCharacter } from '@/types/game'
 
 const store = useGameStore()
+const { messages, translateError } = useLocale()
 const props = withDefaults(defineProps<{ review?: boolean }>(), { review: false })
 const welcomeEnabled = defineModel<boolean>('welcomeEnabled', { default: true })
 
 const playerName = ref('')
 const selectedCharacterId = ref<CharacterId | null>(null)
 const isPickerOpen = ref(false)
-const formError = ref<string | undefined>(undefined)
+const formErrorKey = ref<GameErrorKey | null>(null)
 const editingPlayerId = ref<string | null>(null)
 const editingCharacterId = ref<CharacterId | null>(null)
 const isEditPickerOpen = ref(false)
+
+const formError = computed(() => (formErrorKey.value ? translateError(formErrorKey.value) : undefined))
 
 const takenCharacterIds = computed(() =>
   store.players.map((player) => player.characterId)
@@ -37,13 +41,13 @@ const selectedCharacter = computed(() => findCharacter(selectedCharacterId.value
 const countTone = computed(() => (store.canStartGame ? 'success' : 'neutral'))
 
 watch([playerName, selectedCharacterId], () => {
-  formError.value = undefined
+  formErrorKey.value = null
 })
 
 watch(editingCharacterId, (characterId) => {
   if (!characterId || !editingPlayerId.value) return
   const result = store.updatePlayerCharacter(editingPlayerId.value, characterId)
-  formError.value = result.error
+  formErrorKey.value = result.error ?? null
 })
 
 function editCharacter(playerId: string, characterId: CharacterId): void {
@@ -65,30 +69,30 @@ function getCharacterName(characterId: CharacterId): string {
 function handleAddPlayer(): void {
   const trimmedName = playerName.value.trim()
   if (!trimmedName) {
-    formError.value = 'Ingresa el nombre del jugador.'
+    formErrorKey.value = 'missingPlayerName'
     return
   }
 
   if (!selectedCharacterId.value) {
-    formError.value = 'Elige un personaje de Salem.'
+    formErrorKey.value = 'missingCharacter'
     return
   }
 
   const result = store.addPlayer(trimmedName, selectedCharacterId.value)
   if (!result.ok) {
-    formError.value = result.error
+    formErrorKey.value = result.error ?? null
     return
   }
 
   playerName.value = ''
   selectedCharacterId.value = null
-  formError.value = undefined
+  formErrorKey.value = null
 }
 
 function handleStartGame(): void {
   const result = store.startGame()
   if (!result.ok) {
-    formError.value = result.error
+    formErrorKey.value = result.error ?? null
   }
 }
 </script>
@@ -101,11 +105,11 @@ function handleStartGame(): void {
           <h2
             class="player-registration__title"
             tabindex="-1">
-            {{ props.review ? 'Revisa los personajes' : 'Registro de jugadores' }}
+            {{ props.review ? messages.lobby.reviewTitle : messages.lobby.registrationTitle }}
           </h2>
 
           <SalBadge :tone="countTone">
-            {{ store.players.length }} / {{ MAX_PLAYERS }} jugadores
+            {{ messages.common.playersProgress(store.players.length, MAX_PLAYERS) }}
           </SalBadge>
         </div>
       </template>
@@ -113,14 +117,13 @@ function handleStartGame(): void {
       <p
         v-if="props.review"
         class="player-registration__hint">
-        Nombres fijos · Cambia personajes
+        {{ messages.lobby.reviewHint }}
       </p>
 
       <p
         v-else
         class="player-registration__hint">
-        Registra entre {{ MIN_PLAYERS }} y {{ MAX_PLAYERS }} jugadores con personajes únicos de
-        Salem.
+        {{ messages.lobby.registrationHint(MIN_PLAYERS, MAX_PLAYERS) }}
       </p>
 
       <form
@@ -129,8 +132,8 @@ function handleStartGame(): void {
         @submit.prevent="handleAddPlayer">
         <SalInput
           v-model="playerName"
-          label="Nombre del jugador"
-          placeholder="Ej. Ana"
+          :label="messages.lobby.playerNameLabel"
+          :placeholder="messages.lobby.playerNamePlaceholder"
           :maxlength="32"
           :disabled="isLobbyFull"
           :error="formError" />
@@ -143,11 +146,11 @@ function handleStartGame(): void {
             :disabled="isLobbyFull || store.availableCharacters.length === 0"
             @click="isPickerOpen = true">
             <template v-if="selectedCharacter">
-              <span>Personaje: {{ selectedCharacter.name }}</span>
+              <span>{{ messages.lobby.selectedCharacter(selectedCharacter.name) }}</span>
             </template>
 
             <template v-else>
-              <span>Elegir personaje</span>
+              <span>{{ messages.lobby.chooseCharacter }}</span>
             </template>
           </SalButton>
 
@@ -156,7 +159,7 @@ function handleStartGame(): void {
             variant="primary"
             block
             :disabled="isLobbyFull">
-            Agregar jugador
+            {{ messages.lobby.addPlayer }}
           </SalButton>
         </div>
       </form>
@@ -171,7 +174,7 @@ function handleStartGame(): void {
         <div class="player-registration__preview-text">
           <strong>{{ selectedCharacter.name }}</strong>
 
-          <span>{{ selectedCharacter.roleHint }}</span>
+          <span>{{ messages.characters[selectedCharacter.id].roleHint }}</span>
         </div>
       </div>
 
@@ -199,18 +202,18 @@ function handleStartGame(): void {
           <SalButton
             v-if="props.review"
             variant="secondary"
-            :aria-label="`Cambiar personaje de ${player.name}`"
+            :aria-label="messages.lobby.changeCharacterAria(player.name)"
             @click="editCharacter(player.id, player.characterId)">
-            Cambiar
+            {{ messages.lobby.change }}
           </SalButton>
 
           <SalButton
             v-else
             variant="ghost"
             size="sm"
-            :aria-label="`Quitar a ${player.name}`"
+            :aria-label="messages.lobby.removePlayerAria(player.name)"
             @click="store.removePlayer(player.id)">
-            Quitar
+            {{ messages.lobby.remove }}
           </SalButton>
         </li>
       </ul>
@@ -218,34 +221,36 @@ function handleStartGame(): void {
       <p
         v-else
         class="player-registration__empty">
-        Aún no hay jugadores registrados.
+        {{ messages.lobby.emptyPlayers }}
       </p>
 
       <template #footer>
-        <div class="player-registration__welcome">
-          <div>
-            <strong>Mensaje de bienvenida</strong>
+        <div class="player-registration__footer">
+          <div class="player-registration__welcome">
+            <div class="player-registration__welcome-copy">
+              <strong>{{ messages.lobby.welcomeTitle }}</strong>
 
-            <p class="player-registration__hint">
-              Solo en la próxima partida.
-            </p>
+              <p class="player-registration__hint">
+                {{ messages.lobby.welcomeHint }}
+              </p>
+            </div>
+
+            <SalToggleButton
+              v-model="welcomeEnabled"
+              :label="messages.lobby.welcomeToggleLabel"
+              data-testid="welcome-toggle" />
           </div>
 
-          <SalToggleButton
-            v-model="welcomeEnabled"
-            label="Reproducir mensaje de bienvenida"
-            data-testid="welcome-toggle" />
+          <SalButton
+            data-testid="play-button"
+            variant="primary"
+            size="lg"
+            block
+            :disabled="!store.canStartGame"
+            @click="handleStartGame">
+            {{ messages.lobby.play }}
+          </SalButton>
         </div>
-
-        <SalButton
-          data-testid="play-button"
-          variant="primary"
-          size="lg"
-          block
-          :disabled="!store.canStartGame"
-          @click="handleStartGame">
-          Jugar
-        </SalButton>
       </template>
     </SalCard>
 
@@ -264,12 +269,24 @@ function handleStartGame(): void {
 </template>
 
 <style scoped>
+.player-registration__footer {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+}
+
 .player-registration__welcome {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: var(--sal-space-4);
+  gap: var(--sal-space-2) var(--sal-space-4);
   margin-bottom: var(--sal-space-4);
+}
+
+.player-registration__welcome-copy {
+  min-width: 0;
+  flex: 1 1 140px;
 }
 
 .player-registration {
@@ -289,6 +306,7 @@ function handleStartGame(): void {
   font-family: var(--sal-font-display);
   font-size: var(--sal-font-size-lg);
   font-weight: var(--sal-font-weight-bold);
+  overflow-wrap: anywhere;
 }
 
 .player-registration__hint {

@@ -1,12 +1,14 @@
 <script setup lang="ts">
 import SalButton from '@/components/sal-ui/SalButton.vue'
 import SalModal from '@/components/sal-ui/SalModal.vue'
+import { useLocale } from '@/composables/game/useLocale'
 import { useVictory } from '@/composables/game/useVictory'
 import type { VictoryPhase } from '@/types/game'
 
 const open = defineModel<boolean>('open', { default: false })
 const emit = defineEmits<{ declared: [] }>()
 
+const { messages } = useLocale()
 const { declareVictory } = useVictory()
 
 function handleChoose(outcome: VictoryPhase): void {
@@ -19,10 +21,10 @@ function handleChoose(outcome: VictoryPhase): void {
 <template>
   <SalModal
     v-model:open="open"
-    title="¿Quién ganó?"
+    :title="messages.village.victoryDialogTitle"
     manage-focus>
     <p class="victory-dialog__hint">
-      Elige un bando para terminar la partida.
+      {{ messages.village.victoryDialogHint }}
     </p>
 
     <SalButton
@@ -30,7 +32,7 @@ function handleChoose(outcome: VictoryPhase): void {
       size="lg"
       block
       @click="handleChoose('victory-villagers')">
-      El pueblo
+      {{ messages.village.victoryChooseTown }}
     </SalButton>
 
     <SalButton
@@ -38,7 +40,7 @@ function handleChoose(outcome: VictoryPhase): void {
       size="lg"
       block
       @click="handleChoose('victory-witches')">
-      Las brujas
+      {{ messages.village.victoryChooseWitches }}
     </SalButton>
   </SalModal>
 </template>

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import VillagerSprite from '@/components/village/VillagerSprite.vue'
+import { useLocale } from '@/composables/game/useLocale'
 import type { GamePhase, Player } from '@/types/game'
 
 export interface MiniatureVillageProps {
@@ -42,6 +43,7 @@ const STARS: ReadonlyArray<{ x: number; y: number; fill: string }> = [
 const COMPACT_THRESHOLD = 6
 
 const props = defineProps<MiniatureVillageProps>()
+const { messages } = useLocale()
 
 const skyMood = computed<SkyMood>(() => PHASE_SKY_MAP[props.phase])
 const isLitScene = computed(() => skyMood.value === 'night' || skyMood.value === 'twilight')
@@ -61,7 +63,7 @@ function spriteDelay(index: number): string {
       { 'is-lit': isLitScene }
     ]"
     :data-sky="skyMood"
-    aria-label="Aldea de Salem 1692">
+    :aria-label="messages.village.sceneLabel">
     <div class="miniature-village__street">
       <svg
         class="miniature-village__backdrop"
@@ -247,7 +249,7 @@ function spriteDelay(index: number): string {
       <p
         v-else
         class="miniature-village__empty">
-        La plaza de Salem aguarda a los aldeanos.
+        {{ messages.village.emptySquare }}
       </p>
     </div>
   </section>

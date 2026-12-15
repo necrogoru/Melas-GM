@@ -5,16 +5,23 @@ import SalButton from '@/components/sal-ui/SalButton.vue'
 import SalCard from '@/components/sal-ui/SalCard.vue'
 import SalModal from '@/components/sal-ui/SalModal.vue'
 import VillagerSprite from '@/components/village/VillagerSprite.vue'
+import { useLocale } from '@/composables/game/useLocale'
 import { SALEM_CHARACTERS } from '@/data/characters'
 import { playAmbient, playCue, stopNarration, type AudioCueId } from '@/services/audioService'
 import { useGameStore } from '@/stores/gameStore'
-import type { CharacterId, NightTargetFate } from '@/types/game'
+import type { CharacterId, GameErrorKey, NightTargetFate } from '@/types/game'
 
 const gameStore = useGameStore()
+const { messages, translateError } = useLocale()
 
 const isNarrating = ref(false)
 const activeCue = ref<AudioCueId | null>(null)
-const fateError = ref<string | null>(null)
+const fateErrorKey = ref<GameErrorKey | null>(null)
+let playbackGeneration = 0
+
+const fateError = computed(() =>
+  fateErrorKey.value ? translateError(fateErrorKey.value) : null
+)
 
 const characterNameById = new Map<CharacterId, string>(
   SALEM_CHARACTERS.map((character) => [character.id, character.name])
@@ -22,7 +29,7 @@ const characterNameById = new Map<CharacterId, string>(
 
 const isRevealOpen = computed(() => gameStore.phase === 'reveal')
 
-const modalTitle = computed(() => `Amanecer · Noche ${String(gameStore.nightNumber)}`)
+const modalTitle = computed(() => messages.value.reveal.title(gameStore.nightNumber))
 
 const targetPlayer = computed(() => gameStore.nightTargetPlayer)
 
@@ -32,18 +39,23 @@ const targetCharacterName = computed(() => {
 })
 
 const fateStatus = computed<{ tone: 'neutral' | 'success' | 'danger'; label: string }>(() => {
-  if (gameStore.nightTargetFate === 'saved') return { tone: 'success', label: 'Viva' }
-  if (gameStore.nightTargetFate === 'died') return { tone: 'danger', label: 'Eliminada' }
-  return { tone: 'neutral', label: 'Sin marcar' }
+  if (gameStore.nightTargetFate === 'saved') {
+    return { tone: 'success', label: messages.value.reveal.fateSavedBadge }
+  }
+  if (gameStore.nightTargetFate === 'died') {
+    return { tone: 'danger', label: messages.value.reveal.fateDiedBadge }
+  }
+  return { tone: 'neutral', label: messages.value.reveal.fateUnmarkedBadge }
 })
 
 async function playRevealCue(cueId: AudioCueId): Promise<void> {
+  const generation = ++playbackGeneration
   activeCue.value = cueId
   isNarrating.value = true
   try {
     await playCue(cueId)
   } finally {
-    if (activeCue.value === cueId) {
+    if (generation === playbackGeneration) {
       isNarrating.value = false
     }
   }
@@ -55,6 +67,7 @@ async function replayCue(): Promise<void> {
 }
 
 function stopAudio(): void {
+  playbackGeneration += 1
   stopNarration()
   isNarrating.value = false
 }
@@ -63,10 +76,10 @@ function handleMarkFate(fate: NightTargetFate): void {
   const previousFate = gameStore.nightTargetFate
   const result = gameStore.setNightTargetFate(fate)
   if (!result.ok) {
-    fateError.value = result.error ?? null
+    fateErrorKey.value = result.error ?? null
     return
   }
-  fateError.value = null
+  fateErrorKey.value = null
   if (fate === previousFate) return
 
   if (fate === 'died') {
@@ -81,10 +94,10 @@ function handleContinue(): void {
   stopAudio()
   const result = gameStore.proceedToDay()
   if (!result.ok) {
-    fateError.value = result.error ?? null
+    fateErrorKey.value = result.error ?? null
     return
   }
-  fateError.value = null
+  fateErrorKey.value = null
   if (gameStore.phase === 'day') {
     playAmbient('day')
   }
@@ -93,13 +106,12 @@ function handleContinue(): void {
 watch(
   () => gameStore.phase,
   (phase, previousPhase) => {
-    fateError.value = null
+    fateErrorKey.value = null
     if (phase === 'reveal') {
-      // No previous phase means a reload: a death already decided is never announced again
-      const isRestoredDeath =
-        previousPhase === undefined && targetPlayer.value && gameStore.nightTargetFate === 'died'
-      if (isRestoredDeath) {
-        activeCue.value = 'reveal-witch-history'
+      // No previous phase means a reload: a resolved fate is never announced again
+      if (previousPhase === undefined && targetPlayer.value && gameStore.nightTargetFate !== null) {
+        activeCue.value =
+          gameStore.nightTargetFate === 'died' ? 'reveal-witch-history' : 'reveal-night'
         return
       }
       void playRevealCue('reveal-night')
@@ -122,7 +134,8 @@ onScopeDispose(() => {
   <SalModal
     :open="isRevealOpen"
     :closable="false"
-    :title="modalTitle">
+    :title="modalTitle"
+    manage-focus>
     <div class="reveal-modal">
       <div class="reveal-modal__audio-bar">
         <div class="reveal-modal__audio-status">
@@ -133,7 +146,7 @@ onScopeDispose(() => {
           <SalBadge
             :tone="isNarrating ? 'accent' : 'neutral'"
             size="sm">
-            {{ isNarrating ? 'Game Master hablando…' : 'Audio en pausa' }}
+            {{ isNarrating ? messages.audio.speaking : messages.audio.paused }}
           </SalBadge>
         </div>
 
@@ -141,7 +154,7 @@ onScopeDispose(() => {
           variant="ghost"
           size="sm"
           @click="replayCue">
-          Repetir audio
+          {{ messages.audio.replay }}
         </SalButton>
       </div>
 
@@ -152,7 +165,7 @@ onScopeDispose(() => {
           <SalBadge
             tone="accent"
             size="md">
-            Resolución de la noche
+            {{ messages.reveal.outcomeBadge }}
           </SalBadge>
 
           <div
@@ -182,7 +195,7 @@ onScopeDispose(() => {
             data-testid="reveal-target-card"
             class="reveal-modal__killed">
             <p class="reveal-modal__headline">
-              No se seleccionó víctima esta noche
+              {{ messages.reveal.noTarget }}
             </p>
           </div>
 
@@ -191,7 +204,7 @@ onScopeDispose(() => {
             class="reveal-modal__fate">
             <div class="reveal-modal__fate-head">
               <p class="reveal-modal__fate-label">
-                Destino de la víctima
+                {{ messages.reveal.fateLabel }}
               </p>
 
               <SalBadge
@@ -209,7 +222,7 @@ onScopeDispose(() => {
                 data-testid="reveal-fate-saved"
                 :aria-pressed="gameStore.nightTargetFate === 'saved'"
                 @click="handleMarkFate('saved')">
-                Se salva
+                {{ messages.reveal.markSaved }}
               </SalButton>
 
               <SalButton
@@ -218,7 +231,7 @@ onScopeDispose(() => {
                 data-testid="reveal-fate-died"
                 :aria-pressed="gameStore.nightTargetFate === 'died'"
                 @click="handleMarkFate('died')">
-                Muere
+                {{ messages.reveal.markDied }}
               </SalButton>
             </div>
 
@@ -233,15 +246,15 @@ onScopeDispose(() => {
 
           <ul class="reveal-modal__rules">
             <li>
-              Si la víctima tiene el martillo del Alguacil, confesó esta noche o está en el Asilo, se salva.
+              {{ messages.reveal.rule1 }}
             </li>
 
             <li>
-              Si muere, revela sus cartas de Juicio y pronuncia sus tres últimas palabras.
+              {{ messages.reveal.rule2 }}
             </li>
 
             <li>
-              Barajen el descarte junto con la carta de Noche al final del mazo antes de continuar.
+              {{ messages.reveal.rule3 }}
             </li>
           </ul>
         </div>
@@ -255,7 +268,7 @@ onScopeDispose(() => {
         block
         data-testid="reveal-continue-button"
         @click="handleContinue">
-        Continuar al día
+        {{ messages.reveal.continueToDay }}
       </SalButton>
     </template>
   </SalModal>
@@ -270,6 +283,7 @@ onScopeDispose(() => {
 
 .reveal-modal__audio-bar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: var(--sal-space-2);
@@ -300,7 +314,10 @@ onScopeDispose(() => {
 }
 
 .reveal-modal__killed {
+  width: 100%;
+  min-width: 0;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--sal-space-3);
 }
@@ -326,6 +343,7 @@ onScopeDispose(() => {
 }
 
 .reveal-modal__target-info {
+  flex: 1 1 140px;
   display: flex;
   flex-direction: column;
   gap: var(--sal-space-1);
@@ -338,12 +356,14 @@ onScopeDispose(() => {
   font-size: var(--sal-font-size-md);
   font-weight: var(--sal-font-weight-bold);
   color: var(--sal-text-primary);
+  overflow-wrap: anywhere;
 }
 
 .reveal-modal__character {
   margin: 0;
   font-size: var(--sal-font-size-sm);
   color: var(--sal-text-secondary);
+  overflow-wrap: anywhere;
 }
 
 .reveal-modal__rules {
@@ -368,6 +388,7 @@ onScopeDispose(() => {
 
 .reveal-modal__fate-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: var(--sal-space-2);
